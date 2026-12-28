@@ -199,12 +199,20 @@ window.C = window.C || {};
     },
 
     update: function (dt) {
-      // les étiquettes font face à la caméra
       if (!C.Game || !C.Game.camera) return;
       var cp = C.Game.camera.position;
+      var px = C.Player.x, pz = C.Player.z;
+      // on ne dessine l'intérieur que quand on est près (ou dedans)
+      for (var s = 0; s < this.city.shops.length; s++) {
+        var shop = this.city.shops[s];
+        if (!shop.group) continue;
+        var d2 = C.dist2(px, pz, shop.x, shop.z);
+        shop.group.visible = d2 < 80 * 80;
+      }
+      // les étiquettes font face à la caméra
       for (var i = 0; i < this.items.length; i++) {
         var l = this.items[i].label;
-        if (l) l.lookAt(cp.x, l.position.y, cp.z);
+        if (l && l.parent && l.parent.visible) l.lookAt(cp.x, l.position.y, cp.z);
       }
     }
   };

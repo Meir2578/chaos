@@ -39,12 +39,34 @@ window.C = window.C || {};
     'uniform float bloomStrength; uniform float exposure; uniform float contrast;',
     'uniform float saturation; uniform float vignette; uniform float grain;',
     'uniform float time; uniform vec3 tint; uniform float night; uniform float cinema;',
+    'uniform sampler2D tDepth; uniform float camNear; uniform float camFar;',
+    'uniform float dofFocus; uniform float dofRange; uniform float dofStrength;',
+    'uniform vec2 dofPx; uniform vec2 res;',
+    '#include <packing>',
     'varying vec2 vUv;',
     'vec3 filmic(vec3 x){',
     '  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);',
     '}',
     'void main(){',
     '  vec3 c = texture2D(tScene, vUv).rgb;',
+    '  if (cinema > 0.5 && dofStrength > 0.001) {',
+    '    float raw = texture2D(tDepth, vUv).x;',
+    '    float vz = -perspectiveDepthToViewZ(raw, camNear, camFar);',
+    '    float coc = clamp((vz - dofFocus) / dofRange, 0.0, 1.0);',
+    '    coc = max(coc, clamp((dofFocus - vz) / (dofRange * 0.6), 0.0, 0.65));',
+    '    if (coc > 0.01) {',
+    '      vec2 o = dofPx / max(res, vec2(1.0));',
+    '      vec3 bl = vec3(0.0);',
+    '      bl += texture2D(tScene, vUv + vec2(o.x, 0.0)).rgb;',
+    '      bl += texture2D(tScene, vUv - vec2(o.x, 0.0)).rgb;',
+    '      bl += texture2D(tScene, vUv + vec2(0.0, o.y)).rgb;',
+    '      bl += texture2D(tScene, vUv - vec2(0.0, o.y)).rgb;',
+    '      bl += texture2D(tScene, vUv + o * 0.72).rgb;',
+    '      bl += texture2D(tScene, vUv - o * 0.72).rgb;',
+    '      bl /= 6.0;',
+    '      c = mix(c, bl, clamp(coc * dofStrength, 0.0, 0.92));',
+    '    }',
+    '  }',
     '  vec3 b = texture2D(tBloom, vUv).rgb;',
     '  c += b * bloomStrength;',
     '  c *= exposure;',
@@ -124,6 +146,8 @@ window.C = window.C || {};
     '  gl_FragColor = vec4(col, clamp(k, 0.0, 0.55));',
     '}'
   ].join('\n');
+
+  var _dofSize = new THREE.Vector2(1, 1);
 
   function makeRT(w, h, srgb) {
     var rt = new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), {
@@ -208,7 +232,10 @@ window.C = window.C || {};
           contrast: { value: 1.09 }, saturation: { value: 1.14 },
           vignette: { value: 0.26 }, grain: { value: 0.022 }, time: { value: 0 },
           tint: { value: new THREE.Color(1.02, 1.0, 1.05) }, night: { value: 0 },
-          cinema: { value: 1 }
+          cinema: { value: 1 },
+          tDepth: { value: null }, camNear: { value: 0.1 }, camFar: { value: 900 },
+          dofFocus: { value: 6 }, dofRange: { value: 40 }, dofStrength: { value: 0.0 },
+          dofPx: { value: new THREE.Vector2(3.0, 3.0) }, res: { value: new THREE.Vector2(1, 1) }
         },
         vertexShader: VERT, fragmentShader: FRAG_COMPOSITE, depthTest: false, depthWrite: false
       });
@@ -385,6 +412,9 @@ window.C = window.C || {};
       if (this.rtScene) { this.rtScene.dispose(); this.rtBright.dispose(); this.rtBlurA.dispose(); this.rtBlurB.dispose(); }
       if (this.rtMirror) this.rtMirror.dispose();
       this.rtScene = makeRT(w, h, true);
+      // profondeur : sert au flou de profondeur economique (effets cinema)
+      this.rtScene.depthTexture = new THREE.DepthTexture(Math.max(2, w | 0), Math.max(2, h | 0));
+      this.rtScene.depthTexture.type = THREE.UnsignedIntType;
       this.rtBright = makeRT(w / 2, h / 2, true);
       this.rtBlurA = makeRT(w / 2, h / 2, true);
       this.rtBlurB = makeRT(w / 2, h / 2, true);
@@ -598,6 +628,18 @@ window.C = window.C || {};
       var u = this.matComposite.uniforms;
       u.tScene.value = this.rtScene.texture;
       u.tBloom.value = this.rtBlurB ? this.rtBlurB.texture : this.rtScene.texture;
+      // flou de profondeur : net sur ce que la camera regarde, flou progressif derriere
+      if (this.rtScene.depthTexture) u.tDepth.value = this.rtScene.depthTexture;
+      u.camNear.value = camera.near;
+      u.camFar.value = camera.far;
+      var foc = (typeof C !== 'undefined' && C.Cam && C.Cam.target) ? C.Cam.target : null;
+      u.dofFocus.value = foc ? camera.position.distanceTo(foc) : 8;
+      u.dofStrength.value = this.cinema ? (this.tier === 'high' ? 0.9 : 0.72) : 0;
+      var db = _dofSize;
+      r.getDrawingBufferSize(db);
+      u.res.value.set(db.x, db.y);
+      var px = Math.max(1.8, db.y * 0.0055);
+      u.dofPx.value.set(px, px);
       u.time.value = (u.time.value + (dt || 0.016)) % 100;
       this.blit(this.matComposite, null);
     },

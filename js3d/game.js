@@ -94,7 +94,7 @@ window.C = window.C || {};
       this.scene.add(sun);
       this.scene.add(sun.target);
       this.sun = sun;
-      var fill = new THREE.DirectionalLight(0xa8c8ff, 0.35);
+      var fill = new THREE.DirectionalLight(0xa8c8ff, 0.24);
       fill.position.set(-120, 90, -140);
       this.scene.add(fill);
       this.fill = fill;

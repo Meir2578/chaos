@@ -4,9 +4,9 @@ window.C = window.C || {};
   'use strict';
 
   var TIERS = {
-    low: { post: false, bloom: 0, reflect: false, env: false, pbr: false, vol: 0, grade: 0, pixelRatio: 1.0 },
-    normal: { post: true, bloom: 0.55, reflect: true, env: true, pbr: true, vol: 0.0, grade: 1, pixelRatio: 1.25 },
-    high: { post: true, bloom: 0.85, reflect: true, env: true, pbr: true, vol: 1.0, grade: 1, pixelRatio: 1.6 }
+    low: { post: false, bloom: 0, bloomWide: 0, reflect: false, env: false, pbr: false, vol: 0, grade: 0, pixelRatio: 1.0 },
+    normal: { post: true, bloom: 0.55, bloomWide: 0, reflect: true, env: true, pbr: true, vol: 0.0, grade: 1, pixelRatio: 1.25 },
+    high: { post: true, bloom: 0.85, bloomWide: 1, reflect: true, env: true, pbr: true, vol: 1.0, grade: 1, pixelRatio: 1.6 }
   };
 
   var VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -179,7 +179,7 @@ window.C = window.C || {};
       this.quadScene.add(this.quadMesh);
 
       this.matBright = new THREE.ShaderMaterial({
-        uniforms: { tDiffuse: { value: null }, threshold: { value: 0.68 } },
+        uniforms: { tDiffuse: { value: null }, threshold: { value: 0.62 } },
         vertexShader: VERT, fragmentShader: FRAG_BRIGHT, depthTest: false, depthWrite: false
       });
       this.matBlur = new THREE.ShaderMaterial({
@@ -248,6 +248,17 @@ window.C = window.C || {};
       sg.fillStyle = grd;
       sg.fillRect(0, 0, 64, 64);
       this.shadowTex = new THREE.CanvasTexture(scv);
+      // ---------- flaque de phares (nuit) ----------
+      var hcv = document.createElement('canvas');
+      hcv.width = 64; hcv.height = 128;
+      var hg = hcv.getContext('2d');
+      var hgd = hg.createRadialGradient(32, 30, 2, 32, 30, 62);
+      hgd.addColorStop(0, 'rgba(255,246,214,0.80)');
+      hgd.addColorStop(0.38, 'rgba(255,240,200,0.34)');
+      hgd.addColorStop(1, 'rgba(255,236,190,0)');
+      hg.fillStyle = hgd;
+      hg.fillRect(0, 0, 64, 128);
+      this.headTex = new THREE.CanvasTexture(hcv);
       // lampadaires : quelques lumières ponctuelles autour du joueur, la nuit
       this.lampLights = [];
       for (var li = 0; li < 3; li++) {
@@ -386,6 +397,20 @@ window.C = window.C || {};
       return m;
     },
 
+    // flaque de lumiere douce devant une voiture (phares, la nuit)
+    headBeam: function (len, wid) {
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(wid * 2.6, len * 3.0), new THREE.MeshBasicMaterial({
+        map: this.headTex, transparent: true, depthWrite: false, opacity: 0,
+        blending: THREE.AdditiveBlending, color: 0xfff0c8
+      }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(0, 0.035, len * 2.0);
+      m.renderOrder = 4;
+      m.visible = false;
+      m.frustumCulled = false;
+      return m;
+    },
+
     // ---------- couche mouillée réfléchissante ----------
     attachWetLayer: function (roadInstancedMesh) {
       if (!roadInstancedMesh) return;
@@ -460,8 +485,18 @@ window.C = window.C || {};
       if (this.matComposite) {
         // la nuit : plus de contraste, moins de saturation, vignettage plus fort
         this.matComposite.uniforms.vignette.value = 0.30 + 0.18 * k;
-        this.matComposite.uniforms.bloomStrength.value = this.cfg.bloom * (0.75 + 0.55 * k);
+        this.matComposite.uniforms.bloomStrength.value = this.cfg.bloom * (0.72 + 0.78 * k);
         this.matComposite.uniforms.saturation.value = 1.14 - 0.10 * k;
+      }
+      if (C.Cars && C.Cars.list) {
+        var bo = (this.cfg.pbr ? 0.40 : 0.22) * k;
+        for (var ci = 0; ci < C.Cars.list.length; ci++) {
+          var car = C.Cars.list[ci];
+          var bm = car && car.mesh && car.mesh.userData ? car.mesh.userData.beam : null;
+          if (!bm) continue;
+          bm.visible = k > 0.10;
+          bm.material.opacity = bo;
+        }
       }
       if (this.matWet) {
         this.matWet.uniforms.strength.value = this.cfg.reflect ? (1.0 + 1.2 * k) : 0;
@@ -512,6 +547,15 @@ window.C = window.C || {};
         this.matBlur.uniforms.tDiffuse.value = this.rtBlurA.texture;
         this.matBlur.uniforms.dir.value.set(0, 3.4);
         this.blit(this.matBlur, this.rtBlurB);
+        // halo large (une deuxieme passe plus etalee) : uniquement en qualite haute
+        if (this.cfg.bloomWide) {
+          this.matBlur.uniforms.tDiffuse.value = this.rtBlurB.texture;
+          this.matBlur.uniforms.dir.value.set(7.0, 0);
+          this.blit(this.matBlur, this.rtBlurA);
+          this.matBlur.uniforms.tDiffuse.value = this.rtBlurA.texture;
+          this.matBlur.uniforms.dir.value.set(0, 7.0);
+          this.blit(this.matBlur, this.rtBlurB);
+        }
       }
 
       // 4. composite + étalonnage
@@ -628,7 +672,7 @@ window.C = window.C || {};
 
     updateFacades: function () {
       if (!this.facades) return;
-      var e = this.night * (this.cfg.pbr ? 1.25 : 0);
+      var e = this.night * (this.cfg.pbr ? 1.40 : 0);
       for (var i = 0; i < this.facades.length; i++) this.facades[i].emissiveIntensity = e;
     }
   };

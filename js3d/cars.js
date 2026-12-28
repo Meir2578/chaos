@@ -58,6 +58,10 @@ window.C = window.C || {};
       g.add(tl);
     }
 
+    var beam = C.Render.headBeam(t.len, t.wid);
+    g.add(beam);
+    g.userData.beam = beam;
+
     if (police) {
       var bar = C.box(1.1, 0.22, 0.34, 0x22262e);
       bar.position.set(0, 0.62 + t.h + 0.5, -t.len * 0.04);

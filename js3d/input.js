@@ -9,7 +9,8 @@ window.C = window.C || {};
     look: { dx: 0, dy: 0 },
     lookGesture: false,      // un glissement volontaire de caméra est en cours
     throttle: 0, steer: 0, brake: false,
-    driveMode: 'wheel',        // 'wheel' (volant) | 'analog' (joystick gauche/droite)
+    driveMode: 'wheel',        // 'wheel' (volant) | 'keys' (boutons gauche/droite)
+    keySteer: 0,
     wheelAngle: 0, _lastAng: null, inCar: false,
     gas: false, rev: false,
     fire: false, firePressed: false,
@@ -227,11 +228,13 @@ window.C = window.C || {};
     },
 
     setDriveMode: function (mode) {
-      this.driveMode = mode === 'analog' ? 'analog' : 'wheel';
+      // 'analog' n'existe plus : on retombe sur le mode touches
+      this.driveMode = mode === 'keys' ? 'keys' : 'wheel';
       this.wheelAngle = 0;
+      this.keySteer = 0;
       if (document.body) {
         document.body.classList.toggle('drive-wheel', this.driveMode === 'wheel');
-        document.body.classList.toggle('drive-analog', this.driveMode === 'analog');
+        document.body.classList.toggle('drive-keys', this.driveMode === 'keys');
       }
       this.updateDriveVisual();
     },
@@ -239,8 +242,10 @@ window.C = window.C || {};
     updateDriveVisual: function () {
       var mark = document.getElementById('wheelMark');
       if (mark) mark.style.transform = 'rotate(' + (this.wheelAngle * 57.2958) + 'deg)';
-      var ak = document.getElementById('analogKnob');
-      if (ak) ak.style.transform = 'translateX(' + (this.stick.x * 52) + 'px)';
+      var bl = document.querySelector('#keySteer [data-act="steerL"]');
+      var br = document.querySelector('#keySteer [data-act="steerR"]');
+      if (bl) bl.classList.toggle('held', this.keySteer < 0);
+      if (br) br.classList.toggle('held', this.keySteer > 0);
     },
 
     triggerAction: function () {
@@ -262,6 +267,12 @@ window.C = window.C || {};
         this.gas = !!down;
       } else if (act === 'reverse') {
         this.rev = !!down;
+      } else if (act === 'steerL') {
+        this.keySteer = down ? -1 : (this.keySteer < 0 ? 0 : this.keySteer);
+        this.updateDriveVisual();
+      } else if (act === 'steerR') {
+        this.keySteer = down ? 1 : (this.keySteer > 0 ? 0 : this.keySteer);
+        this.updateDriveVisual();
       }
     },
 
@@ -290,7 +301,14 @@ window.C = window.C || {};
         var steer;
         if (kx !== 0) steer = kx;
         else if (this.driveMode === 'wheel') steer = C.clamp(this.wheelAngle / 1.1, -1, 1);
-        else steer = this.stick.x;
+        else if (this.keySteer !== 0) {
+          this.steerAmt = C.clamp((this.steerAmt || 0) + this.keySteer * 3.2 * 0.016, -1, 1);
+          steer = this.steerAmt;
+        } else {
+          this.steerAmt = (this.steerAmt || 0) * 0.86;
+          if (Math.abs(this.steerAmt) < 0.02) this.steerAmt = 0;
+          steer = this.steerAmt;
+        }
         if (!this.stick.active && this.driveMode === 'wheel' && this.wheelAngle !== 0) {
           this.wheelAngle *= 0.90;                    // le volant revient au centre
           if (Math.abs(this.wheelAngle) < 0.01) this.wheelAngle = 0;

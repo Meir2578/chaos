@@ -226,20 +226,20 @@ window.C = window.C || {};
 
     // ---------- mode de conduite : VOLANT / ANALOGIQUE ----------
     applyDriveMode: function (m) {
-      this.driveMode = (m === 'analog') ? 'analog' : 'wheel';
+      this.driveMode = (m === 'keys') ? 'keys' : 'wheel';
       C.Save.data.driving = this.driveMode;
       if (C.Input) C.Input.setDriveMode(this.driveMode);
       var btn = document.getElementById('btnDrive');
-      if (btn) btn.textContent = 'CONDUITE : ' + (this.driveMode === 'wheel' ? 'VOLANT' : 'ANALOGIQUE');
+      if (btn) btn.textContent = 'CONDUITE : ' + (this.driveMode === 'wheel' ? 'VOLANT' : 'TOUCHES');
       try { C.Save.save({ driving: this.driveMode }); } catch (e) { }
     },
 
     toggleDriveMode: function () {
-      var next = this.driveMode === 'wheel' ? 'analog' : 'wheel';
+      var next = this.driveMode === 'wheel' ? 'keys' : 'wheel';
       this.applyDriveMode(next);
       C.UI.toast(next === 'wheel'
         ? 'Conduite : VOLANT (tourne le doigt autour du volant)'
-        : 'Conduite : ANALOGIQUE (penche le doigt a gauche ou a droite)', 2200);
+        : 'Conduite : TOUCHES (fleches a gauche pour tourner, pedales pour accelerer)', 2400);
     },
 
     bindUI: function () {

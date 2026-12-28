@@ -154,10 +154,10 @@ body.is-touch #toast{top:calc(216px + env(safe-area-inset-top))}
 }
 
 /* ---------- conduite : volant / analogique + pedales ---------- */
-#wheelBase,#analogTrack{display:none}
+#wheelBase,#keySteer{display:none}
 body.driving #stickBase{display:none}
 body.driving.drive-wheel #wheelBase{display:block}
-body.driving.drive-analog #analogTrack{display:flex}
+body.driving.drive-keys #keySteer{display:flex}
 body.driving #touchBtns{display:none}
 body.driving #pedals{display:flex}
 
@@ -175,6 +175,10 @@ body.driving #pedals{display:flex}
 #wheelHub{position:absolute;left:0;right:0;top:50%;margin-top:-7px;text-align:center;font-size:10px;
   font-weight:800;letter-spacing:.12em;color:rgba(255,255,255,.45);pointer-events:none}
 
+#keySteer{position:absolute;left:14px;bottom:calc(16px + env(safe-area-inset-bottom));
+  gap:14px;align-items:flex-end}
+#keySteer .steer{width:88px;height:88px;font-size:30px;line-height:1;border-radius:26px}
+#keySteer .steer.held{background:rgba(255,120,60,.55)}
 #analogTrack{position:absolute;left:16px;bottom:calc(30px + env(safe-area-inset-bottom));
   width:180px;height:64px;border-radius:32px;background:rgba(255,255,255,.07);
   border:2px solid rgba(255,255,255,.18);align-items:center;justify-content:center;overflow:hidden}

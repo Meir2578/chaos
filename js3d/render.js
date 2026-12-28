@@ -42,6 +42,7 @@ window.C = window.C || {};
     'uniform sampler2D tDepth; uniform float camNear; uniform float camFar;',
     'uniform float dofFocus; uniform float dofRange; uniform float dofStrength;',
     'uniform vec2 dofPx; uniform vec2 res;',
+    'uniform vec2 motionVec; uniform float motionAmt;',
     '#include <packing>',
     'varying vec2 vUv;',
     'vec3 filmic(vec3 x){',
@@ -66,6 +67,14 @@ window.C = window.C || {};
     '      bl /= 6.0;',
     '      c = mix(c, bl, clamp(coc * dofStrength, 0.0, 0.92));',
     '    }',
+    '  }',
+    '  if (motionAmt > 0.001) {',
+    '    vec2 m = motionVec / max(res, vec2(1.0));',
+    '    vec3 ac = c;',
+    '    ac += texture2D(tScene, vUv + m * 0.34).rgb;',
+    '    ac += texture2D(tScene, vUv + m * 0.67).rgb;',
+    '    ac += texture2D(tScene, vUv + m).rgb;',
+    '    c = mix(c, ac * 0.25, clamp(motionAmt, 0.0, 0.9));',
     '  }',
     '  vec3 b = texture2D(tBloom, vUv).rgb;',
     '  c += b * bloomStrength;',
@@ -148,6 +157,7 @@ window.C = window.C || {};
   ].join('\n');
 
   var _dofSize = new THREE.Vector2(1, 1);
+  var _e1 = new THREE.Euler(), _e2 = new THREE.Euler();
 
   function makeRT(w, h, srgb) {
     var rt = new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), {
@@ -235,7 +245,8 @@ window.C = window.C || {};
           cinema: { value: 1 },
           tDepth: { value: null }, camNear: { value: 0.1 }, camFar: { value: 900 },
           dofFocus: { value: 6 }, dofRange: { value: 40 }, dofStrength: { value: 0.0 },
-          dofPx: { value: new THREE.Vector2(3.0, 3.0) }, res: { value: new THREE.Vector2(1, 1) }
+          dofPx: { value: new THREE.Vector2(3.0, 3.0) }, res: { value: new THREE.Vector2(1, 1) },
+          motionVec: { value: new THREE.Vector2(0, 0) }, motionAmt: { value: 0 }
         },
         vertexShader: VERT, fragmentShader: FRAG_COMPOSITE, depthTest: false, depthWrite: false
       });
@@ -640,6 +651,25 @@ window.C = window.C || {};
       u.res.value.set(db.x, db.y);
       var px = Math.max(1.8, db.y * 0.0055);
       u.dofPx.value.set(px, px);
+      // flou de mouvement : rotation de la camera d'une image a l'autre, en pixels ecran
+      var mvx = 0, mvy = 0;
+      if (this._prevQ) {
+        _e1.setFromQuaternion(camera.quaternion, 'YXZ');
+        _e2.setFromQuaternion(this._prevQ, 'YXZ');
+        var dyaw = _e1.y - _e2.y;
+        if (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        var dpit = _e1.x - _e2.x;
+        var pxPerRad = db.x / Math.max(0.2, camera.fov * Math.PI / 180);
+        mvx = -dyaw * pxPerRad * 0.6;
+        mvy = dpit * pxPerRad * 0.6;
+      }
+      var mlen = Math.sqrt(mvx * mvx + mvy * mvy);
+      var mcap = Math.min(mlen, 15);
+      if (mlen > 0.0001) { mvx *= mcap / mlen; mvy *= mcap / mlen; }
+      u.motionVec.value.set(mvx, mvy);
+      u.motionAmt.value = this.cinema ? Math.min(0.55, (mcap / 15) * 0.55) : 0;
+      this._prevQ = (this._prevQ || new THREE.Quaternion()).copy(camera.quaternion);
       u.time.value = (u.time.value + (dt || 0.016)) % 100;
       this.blit(this.matComposite, null);
     },

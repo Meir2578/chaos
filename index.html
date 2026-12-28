@@ -8,6 +8,16 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>CHAOS 3D</title>
+<script>
+/* collecteur d'erreurs (diagnostic) */
+window.__errs = [];
+window.addEventListener('error', function (e) {
+  window.__errs.push(String(e.message) + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0));
+});
+window.addEventListener('unhandledrejection', function (e) {
+  window.__errs.push('promise: ' + String(e.reason));
+});
+</script>
 <link rel="stylesheet" href="css/style3d.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%23111'/><text x='32' y='46' font-size='40' font-family='Arial Black,sans-serif' fill='%23ff4d2e' text-anchor='middle'>C</text></svg>">
 </head>

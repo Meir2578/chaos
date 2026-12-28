@@ -101,6 +101,7 @@ window.C = window.C || {};
     '    wsum += w;',
     '  }',
     '  vec3 r = acc / wsum;',
+    '  r = mix(min(r, vec3(0.58)), r, night);',
     '  float lum = dot(r, vec3(0.299, 0.587, 0.114));',
     '  vec3 col = mix(vec3(lum), r, 0.72) * wetTint;',        // pas de teinte ciel
     '  float fres = pow(smoothstep(0.20, 0.99, uv.y), 1.3);',  // fort au loin, rien sous les pieds
@@ -209,6 +210,33 @@ window.C = window.C || {};
       this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
       renderer.clippingPlanes = [this.clipPlane];
       this.mirrorT = 0;
+      // ---------- ciel en degrade (dome) ----------
+      var SKY_VERT = 'varying vec3 vDir;\n' +
+        'void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+      var SKY_FRAG = 'varying vec3 vDir;\n' +
+        'uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunCol; uniform float sunAmt;\n' +
+        'void main(){\n' +
+        '  vec3 d = normalize(vDir);\n' +
+        '  float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);\n' +
+        '  vec3 col = mix(bot, top, pow(h, 0.75));\n' +
+        '  float s = max(dot(d, normalize(sunDir)), 0.0);\n' +
+        '  col += sunCol * pow(s, 32.0) * 0.55 * sunAmt;\n' +
+        '  col += sunCol * pow(s, 4.0) * 0.09 * sunAmt;\n' +
+        '  gl_FragColor = vec4(col, 1.0);\n' +
+        '}';
+      this.skyMat = new THREE.ShaderMaterial({
+        uniforms: {
+          top: { value: new THREE.Color(0x4f86c6) }, bot: { value: new THREE.Color(0x9dc0e0) },
+          sunDir: { value: new THREE.Vector3(0.5, 0.62, 0.34) },
+          sunCol: { value: new THREE.Color(0xfff2cc) }, sunAmt: { value: 1 }
+        },
+        vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
+        side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false
+      });
+      this.sky = new THREE.Mesh(new THREE.SphereGeometry(560, 20, 12), this.skyMat);
+      this.sky.frustumCulled = false;
+      this.sky.renderOrder = -10;
+      scene.add(this.sky);
       // lampadaires : quelques lumières ponctuelles autour du joueur, la nuit
       this.lampLights = [];
       for (var li = 0; li < 3; li++) {
@@ -422,6 +450,20 @@ window.C = window.C || {};
     // ---------- boucle de rendu ----------
     render: function (scene, camera, dt) {
       var r = this.renderer;
+      if (this.sky) {
+        this.sky.position.copy(camera.position);
+        var su = this.skyMat.uniforms;
+        if (scene.background && scene.background.r !== undefined) {
+          su.top.value.copy(scene.background).multiplyScalar(0.70);
+        }
+        if (scene.fog) su.bot.value.copy(scene.fog.color);
+        var gs = (typeof C !== 'undefined' && C.Game && C.Game.sun) ? C.Game.sun : null;
+        if (gs) {
+          su.sunDir.value.copy(gs.position).normalize();
+          su.sunCol.value.copy(gs.color);
+        }
+        su.sunAmt.value = 1.0 - 0.85 * (this.night || 0);
+      }
       if (!this.cfg.post || !this.rtScene) {
         r.setRenderTarget(null);
         r.render(scene, camera);

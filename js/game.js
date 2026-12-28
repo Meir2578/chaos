@@ -240,7 +240,7 @@
 
       // visée souris -> coordonnées monde
       if (this.input.mouse.active && !this.input.touch) {
-        var zm = this.zoom * (this.player.inCar ? 0.94 : 1);
+        var zm = this.zoom * (this.player.inCar ? 1.05 : 1);
         this.input.aimWorld = {
           x: this.camera.x + (this.input.mouse.x - this.vw / 2) / zm,
           y: this.camera.y + (this.input.mouse.y - this.vh / 2) / zm
@@ -313,8 +313,8 @@
       this.camera.x += (t.x + lx - this.camera.x) * k;
       this.camera.y += (t.y + ly - this.camera.y) * k;
 
-      var halfW = this.vw / (this.zoom * 0.94) / 2;
-      var halfH = this.vh / (this.zoom * 0.94) / 2;
+      var halfW = this.vw / (this.zoom * 1.05) / 2;
+      var halfH = this.vh / (this.zoom * 1.05) / 2;
       if (this.world.size > halfW * 2) this.camera.x = U.clamp(this.camera.x, halfW, this.world.size - halfW);
       else this.camera.x = this.world.size / 2;
       if (this.world.size > halfH * 2) this.camera.y = U.clamp(this.camera.y, halfH, this.world.size - halfH);
@@ -339,7 +339,7 @@
       ctx.fillStyle = '#15181d';
       ctx.fillRect(0, 0, vw, vh);
 
-      var zoom = this.zoom * (this.player && this.player.inCar ? 0.94 : 1);
+      var zoom = this.zoom * (this.player && this.player.inCar ? 1.05 : 1);
       var sh = Fx.shake;
       var sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
       var camx = this.camera.x + sx, camy = this.camera.y + sy;

@@ -144,6 +144,10 @@ window.C = window.C || {};
       // ?q=low|normal|high force le palier (pratique pour tester et partager un lien)
       var qs = (location.search.match(/[?&]q=(low|normal|high)/) || [])[1];
       this.applyQuality(qs || C.Save.data.quality || 'normal');
+      var qc = (location.search.match(/[?&]cinema=([01])/) || [])[1];
+      if (qc !== undefined) this.applyCinema(qc === '1', true);
+      else if (C.Save.data.cinema !== undefined) this.applyCinema(!!C.Save.data.cinema, true);
+      else this.applyCinema(undefined, true);
       this.applyDriveMode(C.Save.data.driving || 'wheel');
 
       window.addEventListener('resize', this.onResize.bind(this));
@@ -205,6 +209,7 @@ window.C = window.C || {};
       C.Save.data.quality = this.quality;
       var low = this.quality === 'low';
       if (C.Render) C.Render.setTier(this.quality);
+      if (C.Render) this.applyCinema(undefined, true);
       this.setShadows();
       if (C.Peds) {
         C.Peds.setAnimCap(low ? 16 : (this.quality === 'high' ? 20 : 10));
@@ -232,7 +237,25 @@ window.C = window.C || {};
       this.applyQuality(next, true);
     },
 
-    // ---------- mode de conduite : VOLANT / ANALOGIQUE ----------
+    // ---------- effets cinema : etalonnage filmique + cadrage ----------
+    applyCinema: function (v, silent) {
+      if (!C.Render) return false;
+      var on = (v === undefined) ? C.Render.applyCinema() : C.Render.applyCinema(!!v);
+      if (v !== undefined) C.Save.data.cinema = on ? 1 : 0;
+      var btn = document.getElementById('btnCinema');
+      if (btn) btn.textContent = 'EFFETS CINEMA : ' + (on ? 'OUI' : 'NON');
+      if (!silent) {
+        try { C.Save.save({ cinema: on ? 1 : 0 }); } catch (e) { }
+      }
+      return on;
+    },
+
+    toggleCinema: function () {
+      var on = this.applyCinema(!(C.Render && C.Render.cinema));
+      C.UI.toast(on ? 'Effets cinema : OUI (etalonnage filmique, cadrage rapproche)' : 'Effets cinema : NON (rendu jeu, plus leger)', 2200);
+    },
+
+    // ---------- mode de conduite : VOLANT / TOUCHES ----------
     applyDriveMode: function (m) {
       this.driveMode = (m === 'keys') ? 'keys' : 'wheel';
       C.Save.data.driving = this.driveMode;
@@ -262,6 +285,8 @@ window.C = window.C || {};
       if (bq) bq.addEventListener('click', function () { self.toggleQuality(); });
       var bd = document.getElementById('btnDrive');
       if (bd) bd.addEventListener('click', function () { self.toggleDriveMode(); });
+      var bc = document.getElementById('btnCinema');
+      if (bc) bc.addEventListener('click', function () { self.toggleCinema(); });
       document.getElementById('btnMenu').addEventListener('click', function () {
         self.setPaused(false, 'user');
         self.started = false;
@@ -383,7 +408,8 @@ window.C = window.C || {};
 
       // visee sniper : zoom du champ de vision tant qu'on maintient TIR
       var aimSniper = !this.car && !this.dead && C.Player.weapon === 'sniper' && !!C.Input.fire;
-      var wantFov = aimSniper ? 36 : 64;
+      var cine = !!(C.Render && C.Render.cinema);
+      var wantFov = aimSniper ? (cine ? 30 : 36) : (cine ? 50 : 64);
       if (Math.abs(this.camera.fov - wantFov) > 0.25) {
         this.camera.fov += (wantFov - this.camera.fov) * Math.min(1, dt * 9);
         this.camera.updateProjectionMatrix();

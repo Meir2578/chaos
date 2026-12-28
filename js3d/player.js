@@ -238,23 +238,30 @@ window.C = window.C || {};
       var room = C.City.roomAt ? C.City.roomAt(opts.x, opts.z) : null;
       var desiredYaw, dist, height, lookAhead;
       var portrait = (camera.aspect || 1.6) < 1 ? 1.26 : 1;
+      var cine = !!this.cinema;
       if (opts.mode === 'car') {
         desiredYaw = opts.heading + Math.PI + this.yaw;
-        dist = 11.4 * portrait; height = 3.0 * (portrait > 1 ? 1.12 : 1); lookAhead = 2.2;
+        dist = (cine ? 12.4 : 11.4) * portrait;
+        height = (cine ? 3.15 : 3.0) * (portrait > 1 ? 1.12 : 1);
+        lookAhead = cine ? 2.6 : 2.2;
       } else if (room) {
         // en intérieur : cadrage un peu plus large et plus haut
         desiredYaw = this.yaw;
         dist = 5.4; height = 2.4; lookAhead = 1.3;
+      } else if (cine) {
+        // à pied : plus près, plus bas, épaule
+        desiredYaw = this.yaw;
+        dist = 4.7 * portrait; height = 1.85 * (portrait > 1 ? 1.08 : 1); lookAhead = 1.45;
       } else {
         desiredYaw = this.yaw;
         dist = 5.9 * portrait; height = 2.25 * (portrait > 1 ? 1.1 : 1); lookAhead = 1.35;
       }
       // lissage de l'angle
       var diff = C.wrapAngle(desiredYaw - this.camYaw);
-      var maxStep = dt * (opts.mode === 'car' ? 6 : 16);
+      var maxStep = dt * (opts.mode === 'car' ? (cine ? 4.2 : 6) : (cine ? 12 : 16));
       this.camYaw = C.wrapAngle(this.camYaw + diff * Math.min(1, maxStep));
 
-      this.curDist = C.lerp(this.curDist, dist, Math.min(1, dt * 5));
+      this.curDist = C.lerp(this.curDist, dist, Math.min(1, dt * (cine ? 3.6 : 5)));
       var pit = room ? Math.max(this.pitch, 0.30) : this.pitch;
       var cd = this.curDist * Math.cos(pit);
       var px = opts.x + Math.sin(this.camYaw) * cd;
@@ -284,7 +291,7 @@ window.C = window.C || {};
 
       this.target.set(opts.x, opts.y + lookAhead, opts.z);
       _camPos.set(px, py, pz);
-      camera.position.lerp(_camPos, Math.min(1, dt * 9));
+      camera.position.lerp(_camPos, Math.min(1, dt * (cine ? 6.5 : 9)));
       if (this.shakeAmt > 0.001) {
         this.shakeAmt *= Math.pow(0.001, dt);
         camera.position.x += C.rand(-1, 1) * this.shakeAmt * 0.5;

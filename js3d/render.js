@@ -38,22 +38,37 @@ window.C = window.C || {};
     'uniform sampler2D tScene; uniform sampler2D tBloom;',
     'uniform float bloomStrength; uniform float exposure; uniform float contrast;',
     'uniform float saturation; uniform float vignette; uniform float grain;',
-    'uniform float time; uniform vec3 tint; uniform float night;',
+    'uniform float time; uniform vec3 tint; uniform float night; uniform float cinema;',
     'varying vec2 vUv;',
+    'vec3 filmic(vec3 x){',
+    '  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);',
+    '}',
     'void main(){',
     '  vec3 c = texture2D(tScene, vUv).rgb;',
     '  vec3 b = texture2D(tBloom, vUv).rgb;',
     '  c += b * bloomStrength;',
     '  c *= exposure;',
-    '  c = c / (c + vec3(0.62)) * 1.55;',
-    '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
-    '  c = mix(vec3(l), c, saturation);',
-    '  c = (c - 0.5) * contrast + 0.5;',
-    '  c *= tint;',
+    '  if (cinema > 0.5) {',
+    '    c = filmic(c * 1.28);',
+    '    float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '    vec3 cool = vec3(0.94, 0.99, 1.06);',
+    '    vec3 warm = vec3(1.06, 1.00, 0.95);',
+    '    c *= mix(cool, warm, smoothstep(0.12, 0.80, l0));',
+    '    float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '    c = mix(vec3(l2), c, 1.20);',
+    '    c = (c - 0.5) * 1.08 + 0.5;',
+    '  } else {',
+    '    c = c / (c + vec3(0.62)) * 1.55;',
+    '    float l1 = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '    c = mix(vec3(l1), c, saturation);',
+    '    c = (c - 0.5) * contrast + 0.5;',
+    '    c *= tint;',
+    '  }',
     '  float d = distance(vUv, vec2(0.5));',
-    '  c *= 1.0 - vignette * smoothstep(0.30, 0.92, d);',
+    '  float vig = cinema > 0.5 ? vignette * 1.12 : vignette;',
+    '  c *= 1.0 - vig * smoothstep(cinema > 0.5 ? 0.24 : 0.30, 0.92, d);',
     '  float n = fract(sin(dot(vUv * vec2(1.0, 1.7) + vec2(time * 0.7, time), vec2(12.9898, 78.233))) * 43758.5453);',
-    '  c += (n - 0.5) * grain;',
+    '  c += (n - 0.5) * (cinema > 0.5 ? grain * 1.6 : grain);',
     '  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);',
     '}'
   ].join('\n');
@@ -192,7 +207,8 @@ window.C = window.C || {};
           bloomStrength: { value: 0.6 }, exposure: { value: 1.16 },
           contrast: { value: 1.09 }, saturation: { value: 1.14 },
           vignette: { value: 0.26 }, grain: { value: 0.022 }, time: { value: 0 },
-          tint: { value: new THREE.Color(1.02, 1.0, 1.05) }, night: { value: 0 }
+          tint: { value: new THREE.Color(1.02, 1.0, 1.05) }, night: { value: 0 },
+          cinema: { value: 1 }
         },
         vertexShader: VERT, fragmentShader: FRAG_COMPOSITE, depthTest: false, depthWrite: false
       });
@@ -338,6 +354,26 @@ window.C = window.C || {};
       this.applyEnvironment();
       if (this.volMesh) this.volMesh.visible = this.cfg.vol > 0;
       if (this.wetLayer) this.wetLayer.visible = !!this.cfg.reflect;
+      this.applyCinema();
+    },
+
+    // effets cinema : etalonnage filmique + cadrage. Reglage separe du palier de qualite.
+    // Par defaut desactive en qualite basse ; un choix explicite du joueur l'emporte.
+    applyCinema: function (force) {
+      if (force !== undefined) this.cinemaUser = !!force;
+      var on = this.cinemaUser;
+      if (on === undefined) on = this.tier !== 'low';
+      this.cinema = !!on;
+      if (this.matComposite) this.matComposite.uniforms.cinema.value = this.cinema ? 1 : 0;
+      if (C.Cam) C.Cam.cinema = this.cinema;
+      return this.cinema;
+    },
+
+    toggleCinema: function () {
+      var next = !this.cinema;
+      this.applyCinema(next);
+      try { if (C.Save && C.Save.save) C.Save.save({ cinema: next ? 1 : 0 }); } catch (e) { }
+      return next;
     },
 
     resize: function () {

@@ -162,7 +162,7 @@ window.C = window.C || {};
         mesh.position.set(x, barrel ? 0.75 : 0.6, z);
         this.scene.add(mesh);
         var entry = { mesh: mesh, hp: 30, kind: 'crate', radius: 1.1, mission: true };
-        mesh.userData.hitRef = entry;
+        mesh.userData.hitRef = { hittable: entry };
         this.hittables.push(entry);
       }
     },
@@ -179,7 +179,7 @@ window.C = window.C || {};
       this.scene.add(g);
       var npc = { mesh: g, hp: 45, home: spot, wander: Math.random() * 6, speed: 2.6, kind: 'npc' };
       var entry = { mesh: g, hp: 45, kind: 'npc', radius: 1.0, npc: npc, mission: true };
-      g.userData.hitRef = entry;
+      g.userData.hitRef = { hittable: entry };
       this.hittables.push(entry);
       return npc;
     },

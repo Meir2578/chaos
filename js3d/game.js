@@ -44,6 +44,7 @@ window.C = window.C || {};
     shot: function () { this.tone(320, 0.09, 'square', 0.045, 90); this.noise(0.07, 0.12, 2200); },
     shotgun: function () { this.noise(0.16, 0.22, 1400); this.tone(180, 0.16, 'square', 0.05, 60); },
     rocket: function () { this.noise(0.3, 0.14, 900); this.tone(140, 0.25, 'sawtooth', 0.05, 70); },
+    sniper: function () { this.noise(0.34, 0.3, 1100); this.tone(95, 0.4, 'sawtooth', 0.07, 40); this.noise(0.5, 0.1, 600); },
     punch: function () { this.noise(0.05, 0.09, 500); },
     boom: function () { this.noise(0.6, 0.4, 400); this.tone(70, 0.5, 'sawtooth', 0.09, 28); },
     cash: function () { this.tone(760, 0.08, 'sine', 0.06); setTimeout(function () { if (C.Game && C.Game.audio) C.Game.audio.tone(1080, 0.1, 'sine', 0.05); }, 80); },
@@ -56,7 +57,7 @@ window.C = window.C || {};
     score: 0, fps: 0, frames: 0, fpsT: 0, saveT: 0, missionT: 0,
     touch: false, audio: Audio2, deadT: 0, time: 0,
     hemi: null, sun: null, fill: null,
-    rockets: [], quality: 'normal',
+    rockets: [], aimingSniper: false, quality: 'normal',
 
     init: function () {
       var canvas = document.getElementById('game');
@@ -224,13 +225,14 @@ window.C = window.C || {};
         C.Player.ammo = d.ammo === undefined ? 24 : d.ammo;
         C.Player.shells = d.shells || 0;
         C.Player.rockets = d.rockets || 0;
+        C.Player.snipe = d.snipe || 0;
         this.score = d.best || 0;
         if (d.pos) { C.Player.x = d.pos.x; C.Player.z = d.pos.z; C.Player.heading = d.pos.h || 0; }
         C.Missions.chainDone = d.missionsDone || 0;
         C.Missions.index = d.missionIndex || 0;
       } else {
         C.Save.data.money = C.Save.data.money || 0;
-        C.Player.hp = 100; C.Player.ammo = 24; C.Player.shells = 0; C.Player.rockets = 0;
+        C.Player.hp = 100; C.Player.ammo = 24; C.Player.shells = 0; C.Player.rockets = 0; C.Player.snipe = 0;
         C.Missions.chainDone = 0; C.Missions.index = 0;
       }
       C.Player.setWeapon(C.Player.ammo > 0 ? 'pistol' : 'fist');
@@ -305,6 +307,18 @@ window.C = window.C || {};
         heading: this.car ? this.car.heading : C.Player.heading,
         look: C.Input.look
       });
+
+      // visee sniper : zoom du champ de vision tant qu'on maintient TIR
+      var aimSniper = !this.car && !this.dead && C.Player.weapon === 'sniper' && !!C.Input.fire;
+      var wantFov = aimSniper ? 36 : 64;
+      if (Math.abs(this.camera.fov - wantFov) > 0.25) {
+        this.camera.fov += (wantFov - this.camera.fov) * Math.min(1, dt * 9);
+        this.camera.updateProjectionMatrix();
+      }
+      if (aimSniper !== this.aimingSniper) {
+        this.aimingSniper = aimSniper;
+        document.body.classList.toggle('sniper-aim', aimSniper);
+      }
 
       C.Missions.update(dt);
       C.Police.update(dt);
@@ -419,6 +433,12 @@ window.C = window.C || {};
         C.Cam.shake(0.14);
         for (var i = 0; i < (def.pellets || 6); i++) this.fireBullet(def.dmg, def.spread);
         C.Peds.panicAt(C.Player.x, C.Player.z, 40);
+      } else if (w === 'sniper') {
+        C.Weapons.addAmmo('snipe', -1);
+        this.audio.sniper();
+        C.Cam.shake(0.3);
+        this.fireBullet(def.dmg, def.spread, def.range || 320);
+        C.Peds.panicAt(C.Player.x, C.Player.z, 70);
       } else if (w === 'rocket') {
         C.Weapons.addAmmo('rockets', -1);
         this.audio.rocket();
@@ -430,7 +450,8 @@ window.C = window.C || {};
       C.UI.refresh();
     },
 
-    fireBullet: function (dmg, spread) {
+    fireBullet: function (dmg, spread, range) {
+      var maxD = range || 120;
       var from = C.Player.muzzle();
       var dir = this.aim(from);
       if (spread) {
@@ -439,11 +460,11 @@ window.C = window.C || {};
         dir.z += C.rand(-spread, spread);
         dir.normalize();
       }
-      var ray = new THREE.Raycaster(from, dir, 0.4, 120);
+      var ray = new THREE.Raycaster(from, dir, 0.4, maxD);
       var hits = ray.intersectObjects(this.targets(), true);
-      var worldDist = hits.length ? hits[0].distance : 120;
-      var pedHit = C.Peds.raycast(from, dir, Math.min(120, worldDist));
-      var end = from.clone().addScaledVector(dir, Math.min(worldDist, pedHit ? pedHit.dist : 120));
+      var worldDist = hits.length ? hits[0].distance : maxD;
+      var pedHit = C.Peds.raycast(from, dir, Math.min(maxD, worldDist));
+      var end = from.clone().addScaledVector(dir, Math.min(worldDist, pedHit ? pedHit.dist : maxD));
 
       if (pedHit && (!hits.length || pedHit.dist < hits[0].distance)) {
         C.Peds.damage(pedHit.ped, dmg);
@@ -724,6 +745,7 @@ window.C = window.C || {};
         ammo: C.Player.ammo,
         shells: C.Player.shells,
         rockets: C.Player.rockets,
+        snipe: C.Player.snipe,
         weapons: C.Save.data.weapons,
         missionsDone: C.Missions.chainDone,
         missionIndex: C.Missions.index,
@@ -751,7 +773,7 @@ window.C = window.C || {};
       return {
         started: Game.started, paused: Game.paused, dead: Game.dead,
         fps: Game.fps, quality: Game.quality,
-        player: { x: +C.Player.x.toFixed(1), z: +C.Player.z.toFixed(1), hp: Math.round(C.Player.hp), ammo: C.Player.ammo, shells: C.Player.shells, rockets: C.Player.rockets, weapon: C.Player.weapon, yaw: +C.Cam.camYaw.toFixed(2) },
+        player: { x: +C.Player.x.toFixed(1), z: +C.Player.z.toFixed(1), hp: Math.round(C.Player.hp), ammo: C.Player.ammo, shells: C.Player.shells, rockets: C.Player.rockets, snipe: C.Player.snipe, weapon: C.Player.weapon, yaw: +C.Cam.camYaw.toFixed(2) },
         car: Game.car ? { x: +Game.car.x.toFixed(1), z: +Game.car.z.toFixed(1), speed: +Game.car.speed.toFixed(1), hp: Math.round(Game.car.hp) } : null,
         money: C.Save.data.money,
         stars: C.Police.stars,
@@ -772,7 +794,7 @@ window.C = window.C || {};
     teleport: function (x, z) { C.Player.x = x; C.Player.z = z; },
     startMission: function (kind) { C.Missions.start(kind); },
     giveMoney: function (n) { Game.addMoney(n); },
-    giveWeapon: function (id) { C.Weapons.give(id); C.Weapons.addAmmo(id === 'shotgun' ? 'shells' : 'rockets', 9); C.Weapons.equip(id); },
+    giveWeapon: function (id) { C.Weapons.give(id); C.Weapons.addAmmo(id === 'shotgun' ? 'shells' : (id === 'sniper' ? 'snipe' : 'rockets'), 9); C.Weapons.equip(id); },
     night: function (p) { C.Life.setPhase(p); },
     quality: function (q) { Game.applyQuality(q); },
     render: function () { return C.Render; },

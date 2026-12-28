@@ -6,11 +6,12 @@ window.C = window.C || {};
   var DEFS = {
     fist: { id: 'fist', name: 'POINGS', short: 'POINGS', melee: true, cd: 0.42, dmg: 16, color: '#c9d1e0' },
     pistol: { id: 'pistol', name: 'PISTOLET', short: 'PISTOLET', cd: 0.14, dmg: 22, auto: true, ammoKind: 'pistol', spread: 0.01, color: '#9fb4d6' },
-    shotgun: { id: 'shotgun', name: 'FUSIL À POMPE', short: 'FUSIL', cd: 0.8, dmg: 13, pellets: 7, ammoKind: 'shells', spread: 0.075, color: '#ffc46b' },
-    rocket: { id: 'rocket', name: 'LANCE-ROQUETTES', short: 'ROQUETTE', cd: 1.3, dmg: 0, ammoKind: 'rockets', explosive: true, color: '#ff7a4d' }
+    shotgun: { id: 'shotgun', name: 'FUSIL À POMPE', short: 'FUSIL', cd: 0.8, dmg: 13, pellets: 7, auto: true, ammoKind: 'shells', spread: 0.075, color: '#ffc46b' },
+    sniper: { id: 'sniper', name: 'SNIPER', short: 'SNIPER', cd: 1.15, dmg: 150, auto: true, ammoKind: 'snipe', spread: 0.0015, range: 320, zoom: true, color: '#9ad7ff' },
+    rocket: { id: 'rocket', name: 'LANCE-ROQUETTES', short: 'ROQUETTE', cd: 1.3, dmg: 0, auto: true, ammoKind: 'rockets', explosive: true, color: '#ff7a4d' }
   };
 
-  var ORDER = ['fist', 'pistol', 'shotgun', 'rocket'];
+  var ORDER = ['fist', 'pistol', 'shotgun', 'sniper', 'rocket'];
 
   // ---- modèles 3D tenus en main (canon vers le bas dans l'espace du bras) ----
   function modelPistol() {
@@ -32,6 +33,31 @@ window.C = window.C || {};
     stock.position.set(0, -0.12, -0.05); g.add(stock);
     var breech = C.box(0.13, 0.2, 0.15, 0x3a3f49);
     breech.position.set(0, -0.28, 0.02); g.add(breech);
+    return g;
+  }
+
+  function modelSniper() {
+    var g = new THREE.Group();
+    var body = C.box(0.11, 0.9, 0.12, 0x2b2f38);
+    body.position.set(0, -0.66, 0.03); g.add(body);
+    var barrel = C.box(0.06, 1.05, 0.06, 0x1d2129);
+    barrel.position.set(0, -1.55, 0.03); g.add(barrel);
+    var brake = C.box(0.1, 0.16, 0.1, 0x3c424e);
+    brake.position.set(0, -2.1, 0.03); g.add(brake);
+    var scope = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 10), C.mat(0x14171d));
+    scope.rotation.x = Math.PI / 2;
+    scope.position.set(0, -0.62, 0.19); g.add(scope);
+    var lens = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 10), C.mat(0x5fb8ff));
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, -0.62, 0.41); g.add(lens);
+    var stock = C.box(0.1, 0.42, 0.13, 0x3a2f24);
+    stock.position.set(0, -0.1, -0.02); g.add(stock);
+    var mag = C.box(0.09, 0.2, 0.11, 0x22262e);
+    mag.position.set(0, -0.78, -0.1); g.add(mag);
+    var bipod = C.box(0.03, 0.3, 0.03, 0x1a1d23);
+    bipod.position.set(0.07, -1.85, 0.02); g.add(bipod);
+    var bipod2 = C.box(0.03, 0.3, 0.03, 0x1a1d23);
+    bipod2.position.set(-0.07, -1.85, 0.02); g.add(bipod2);
     return g;
   }
 
@@ -58,7 +84,7 @@ window.C = window.C || {};
     def: function (id) { return DEFS[id] || DEFS.fist; },
 
     models: function () {
-      return { fist: null, pistol: modelPistol(), shotgun: modelShotgun(), rocket: modelRocket() };
+      return { fist: null, pistol: modelPistol(), shotgun: modelShotgun(), sniper: modelSniper(), rocket: modelRocket() };
     },
 
     // armes possédées (sauvegardées)
@@ -81,6 +107,7 @@ window.C = window.C || {};
     ammo: function (id) {
       if (id === 'pistol') return C.Player.ammo;
       if (id === 'shotgun') return C.Player.shells || 0;
+      if (id === 'sniper') return C.Player.snipe || 0;
       if (id === 'rocket') return C.Player.rockets || 0;
       return Infinity;
     },
@@ -88,9 +115,11 @@ window.C = window.C || {};
     // accepte l'identifiant d'arme ou le type de munition
     addAmmo: function (kind, n) {
       var id = (kind === 'shells' || kind === 'shotgun') ? 'shotgun'
-        : ((kind === 'rockets' || kind === 'rocket') ? 'rocket' : 'pistol');
+        : ((kind === 'snipe' || kind === 'sniper') ? 'sniper'
+        : ((kind === 'rockets' || kind === 'rocket') ? 'rocket' : 'pistol'));
       if (id === 'pistol') { C.Player.ammo = C.clamp(C.Player.ammo + n, 0, 999); }
       else if (id === 'shotgun') { C.Player.shells = C.clamp((C.Player.shells || 0) + n, 0, 99); }
+      else if (id === 'sniper') { C.Player.snipe = C.clamp((C.Player.snipe || 0) + n, 0, 60); }
       else { C.Player.rockets = C.clamp((C.Player.rockets || 0) + n, 0, 30); }
       if (C.UI) C.UI.refresh();
     },

@@ -34,7 +34,7 @@ window.C = window.C || {};
       var def = C.Weapons.def(C.Player.weapon);
       this.el.weaponName.textContent = def.name;
       if (def.melee) this.el.ammoText.textContent = '—';
-      else this.el.ammoText.textContent = C.Weapons.ammo(def.id) + ' ' + (def.id === 'pistol' ? 'balles' : (def.id === 'shotgun' ? 'cartouches' : 'roquettes'));
+      else this.el.ammoText.textContent = C.Weapons.ammo(def.id) + ' ' + (def.id === 'pistol' ? 'balles' : (def.id === 'shotgun' ? 'cartouches' : (def.id === 'sniper' ? 'balles sniper' : 'roquettes')));
       var stars = C.Police.stars;
       this.el.stars.textContent = stars > 0 ? '★'.repeat(stars) : '';
     },

@@ -37,6 +37,8 @@ window.C = window.C || {};
       items: [
         { id: 'shotgun', name: 'Fusil à pompe', desc: 'Arme · 7 projectiles par tir', price: 250, act: function () { return giveWeapon('shotgun', 'shells', 8); } },
         { id: 'shells', name: 'Cartouches', desc: '+8 cartouches de fusil', price: 90, act: function () { C.Weapons.addAmmo('shells', 8); return '+8 cartouches'; } },
+        { id: 'sniper', name: 'Sniper', desc: 'Arme · visee longue portee, tir lent et tres puissant', price: 900, act: function () { return giveWeapon('sniper', 'snipe', 6); } },
+        { id: 'snipe', name: 'Balles de sniper', desc: '+6 balles de sniper', price: 140, act: function () { C.Weapons.addAmmo('snipe', 6); return '+6 balles de sniper'; } },
         { id: 'rocket', name: 'Lance-roquettes', desc: 'Arme · gros dégâts de zone', price: 600, act: function () { return giveWeapon('rocket', 'rockets', 3); } },
         { id: 'rockets', name: 'Roquettes', desc: '+2 roquettes', price: 180, act: function () { C.Weapons.addAmmo('rockets', 2); return '+2 roquettes'; } },
         { id: 'repair', name: 'Réparation moteur', desc: 'Répare la voiture que tu conduis', price: 120, needsCar: true, act: function () { var c = C.Game.car; if (!c) return null; c.hp = c.maxHp; return 'Voiture réparée'; } },

@@ -61,7 +61,7 @@ window.C = window.C || {};
 
   var Player = {
     x: 0, z: 0, y: 0, vy: 0, heading: 0,
-    hp: 100, maxHp: 100, ammo: 24, shells: 0, rockets: 0, weapon: 'fist',
+    hp: 100, maxHp: 100, ammo: 24, shells: 0, rockets: 0, snipe: 0, weapon: 'fist',
     onGround: true, phase: 0, speed: 0, alive: true,
     mesh: null, char: null, punchT: 0, fireCd: 0, hurtT: 0,
 
@@ -118,7 +118,7 @@ window.C = window.C || {};
 
     muzzle: function () {
       var f = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
-      var up = this.weapon === 'rocket' ? 1.5 : 1.42;
+      var up = (this.weapon === 'rocket' || this.weapon === 'sniper') ? 1.5 : 1.42;
       return new THREE.Vector3(this.x, this.y + up, this.z).addScaledVector(f, 0.6);
     },
 

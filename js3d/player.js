@@ -9,12 +9,18 @@ window.C = window.C || {};
   function buildBody() {
     var g = new THREE.Group();
     var skin = C.mat(0xd9a077), shirt = C.mat(0xc0392b), pants = C.mat(0x27303d), shoe = C.mat(0x15181e);
-    var torso = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.74, 0.38), shirt);
-    torso.position.y = 1.18; g.add(torso);
-    var head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), skin);
-    head.position.y = 1.72; g.add(head);
-    var hair = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.36), C.mat(0x2a2018));
-    hair.position.y = 1.9; g.add(hair);
+    // silhouette de secours (le temps que le vrai modele arrive) : proportions humaines
+    var chest = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.5, 0.3), shirt);
+    chest.position.y = 1.36; g.add(chest);
+    var waist = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.26), shirt);
+    waist.position.y = 0.98; g.add(waist);
+    var torso = chest;
+    var neck = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.16), skin);
+    neck.position.y = 1.63; g.add(neck);
+    var head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.28), skin);
+    head.position.y = 1.82; g.add(head);
+    var hair = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.3), C.mat(0x2a2018));
+    hair.position.y = 1.96; g.add(hair);
 
     function limb(w, h, d, mat, x, y) {
       var pivot = new THREE.Group();
@@ -24,20 +30,20 @@ window.C = window.C || {};
       pivot.add(m);
       return pivot;
     }
-    var armL = limb(0.17, 0.62, 0.19, shirt, -0.42, 1.5);
-    var armR = limb(0.17, 0.62, 0.19, shirt, 0.42, 1.5);
-    var legL = limb(0.22, 0.8, 0.24, pants, -0.17, 0.82);
-    var legR = limb(0.22, 0.8, 0.24, pants, 0.17, 0.82);
+    var armL = limb(0.14, 0.6, 0.15, shirt, -0.34, 1.55);
+    var armR = limb(0.14, 0.6, 0.15, shirt, 0.34, 1.55);
+    var legL = limb(0.18, 0.84, 0.2, pants, -0.13, 0.86);
+    var legR = limb(0.18, 0.84, 0.2, pants, 0.13, 0.86);
     var footL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.34), shoe);
-    footL.position.set(0, -0.8, 0.06); legL.add(footL);
+    footL.position.set(0, -0.84, 0.06); legL.add(footL);
     var footR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.34), shoe);
-    footR.position.set(0, -0.8, 0.06); legR.add(footR);
+    footR.position.set(0, -0.84, 0.06); legR.add(footR);
     g.add(armL); g.add(armR); g.add(legL); g.add(legR);
 
     // armes tenues dans la main droite (canon vers le bas dans l'espace du bras)
     var models = C.Weapons.models();
     var hand = new THREE.Group();
-    hand.position.set(0, -0.58, 0.05);
+    hand.position.set(0, -0.56, 0.05);
     armR.add(hand);
     var weaponMeshes = {};
     for (var k in models) {
@@ -67,7 +73,7 @@ window.C = window.C || {};
 
     attachChar: function () {
       if (this.char || !C.Chars || !C.Chars.ready || !this.mesh) return;
-      var c = C.Chars.make('crowd_spectator_man_red_shirt_cap');
+      var c = C.Chars.make(C.Chars.playerId, true);
       if (!c) return;
       this.char = c;
       var root = c.root;

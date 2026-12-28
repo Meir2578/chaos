@@ -82,7 +82,7 @@ window.C = window.C || {};
       for (var i = 0; i < n; i++) {
         var p = this.list[i];
         if (p.char) continue;
-        var c = C.Chars.make(C.Chars.ids[i % C.Chars.ids.length]);
+        var c = C.Chars.make(C.Chars.ids[i % C.Chars.ids.length], true);
         if (!c) continue;
         p.char = c;
         c.root.position.set(p.x, 0, p.z);

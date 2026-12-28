@@ -22,22 +22,31 @@ window.C = window.C || {};
   // noms des clips dans le pack (portugais)
   var CLIP = { idle: 'parado', walk: 'andar', run: 'correr', wave: 'acenar', sit: 'sentar' };
 
+  // le modele du joueur est charge en premier : il s'affiche des la premiere requete
+  var PLAYER_ID = 'crowd_spectator_man_red_shirt_cap';
+
   var Chars = {
     ids: IDS,
+    playerId: PLAYER_ID,
     models: {},
     count: 0,
     ready: false,
     failed: 0,
     onReady: null,
+    onEach: null,
 
-    load: function (n, cb) {
+    // charge les modeles 3 par 3 et previent a chaque fichier recu (onEach)
+    // pour que les personnages apparaissent au fur et a mesure au lieu d'attendre tout le pack
+    load: function (n, cb, onEach) {
       var self = this;
       var want = IDS.slice(0, Math.max(1, Math.min(IDS.length, n || IDS.length)));
+      want = [PLAYER_ID].concat(want.filter(function (id) { return id !== PLAYER_ID; }));
       this.onReady = cb || null;
+      this.onEach = onEach || null;
       if (typeof THREE === 'undefined' || !window.GLTFLoader) { this.failed = want.length; return; }
       var loader = new window.GLTFLoader();
       this.count = want.length;
-      var left = want.length;
+      var left = want.length, next = 0, running = 0, MAXP = 3;
       var done = function () {
         left--;
         if (left <= 0) {
@@ -45,21 +54,32 @@ window.C = window.C || {};
           if (self.onReady) self.onReady(self.ready);
         }
       };
-      want.forEach(function (id) {
+      var take = function (id) {
+        running++;
         loader.load('assets/chars/' + id + '.glb', function (gltf) {
           self.models[id] = { scene: gltf.scene, clips: gltf.animations || [] };
-          done();
+          self.ready = true;
+          running--; done();
+          if (self.onEach) self.onEach(id);
+          pump();
         }, undefined, function () {
           self.failed++;
-          done();
+          running--; done();
+          pump();
         });
-      });
+      };
+      var pump = function () {
+        while (running < MAXP && next < want.length) take(want[next++]);
+      };
+      pump();
     },
 
     // un personnage independant (squelette clone) pret a animer
-    make: function (id) {
+    // strict : renvoie null si CE modele n'est pas encore charge (au lieu d'en prendre un autre)
+    make: function (id, strict) {
       var src = this.models[id];
       if (!src) {
+        if (strict) return null;
         var keys = Object.keys(this.models);
         if (!keys.length) return null;
         src = this.models[keys[0]];

@@ -115,9 +115,13 @@ window.C = window.C || {};
       C.Peds.init(this.scene, C.City);
       if (C.Chars && !C.Chars.loading) {
         C.Chars.loading = true;
+        var self = this;
         C.Chars.load(this.quality === 'high' ? 13 : 10, function () {
           if (C.Peds) C.Peds.attachChars();
           if (C.Player) C.Player.attachChar();
+        }, function () {
+          if (C.Player) C.Player.attachChar();
+          if (C.Peds) C.Peds.attachChars();
         });
       }
       C.Traffic.init(this.scene, C.City);

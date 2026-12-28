@@ -13,6 +13,15 @@ window.C = window.C || {};
   function roadCenter(i) { return blockCenter(i) + STEP / 2; }
 
   function instanced(geo, mat, items) {
+    if (mat && mat.userData && mat.userData.uvScale) {
+      geo = geo.clone();
+      var arr = new Float32Array(items.length * 2);
+      for (var k = 0; k < items.length; k++) {
+        arr[k * 2] = (items[k].sx || 1) / 7;
+        arr[k * 2 + 1] = (items[k].sz || 1) / 7;
+      }
+      geo.setAttribute('uvScale', new THREE.InstancedBufferAttribute(arr, 2));
+    }
     var mesh = new THREE.InstancedMesh(geo, mat, items.length);
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
     var col = new THREE.Color();
@@ -68,7 +77,9 @@ window.C = window.C || {};
           lineItems.push({ x: xs[i], y: 0.04, z: d, sx: 0.42, sy: 0.02, sz: 3.4 });
         }
       }
-      g.add(instanced(C.unitBox(), C.mat(0x2b2f39), roadItems));
+      var roadMesh = instanced(C.unitBox(), C.Render.roadMaterial(), roadItems);
+      g.add(roadMesh);
+      this.roadMesh = roadMesh;
       g.add(instanced(C.unitBox(), new THREE.MeshBasicMaterial({ color: 0xcfc8ae }), lineItems));
 
       // ---- blocs : trottoir, terrain, bâtiments ----
@@ -163,9 +174,9 @@ window.C = window.C || {};
         }
       }
 
-      g.add(instanced(C.unitBox(), new THREE.MeshLambertMaterial({ color: 0xffffff }), buildingItems));
+      g.add(instanced(C.unitBox(), C.Render.facadeMaterial(), buildingItems));
       g.add(instanced(C.unitBox(), new THREE.MeshLambertMaterial({ color: 0xffffff }), roofItems));
-      g.add(instanced(C.unitBox(), new THREE.MeshLambertMaterial({ color: 0xffffff }), slabItems));
+      g.add(instanced(C.unitBox(), C.Render.sidewalkMaterial(), slabItems));
       g.add(instanced(C.unitBox(), new THREE.MeshLambertMaterial({ color: 0xffffff }), plotItems));
       g.add(instanced(new THREE.ConeGeometry(1, 1, 7), C.mat(C.PALETTE.tree), treeItems));
       g.add(instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 5), C.mat(C.PALETTE.trunk), trunkItems));

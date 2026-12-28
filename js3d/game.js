@@ -72,6 +72,10 @@ window.C = window.C || {};
       this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 900);
       this.camera.position.set(0, 8, -12);
 
+      C.Save.load();
+      C.Render.init(this.renderer, this.scene);
+      C.Render.setTier(C.Save.data.quality || 'normal');
+
       var hemi = new THREE.HemisphereLight(0xd6eaff, 0x4a5340, 1.0);
       this.scene.add(hemi);
       this.hemi = hemi;
@@ -84,7 +88,6 @@ window.C = window.C || {};
       this.scene.add(fill);
       this.fill = fill;
 
-      C.Save.load();
       C.UI.init();
       C.City.build(this.scene);
       C.FX.init(this.scene);
@@ -97,6 +100,9 @@ window.C = window.C || {};
       C.Peds.init(this.scene, C.City);
       C.Traffic.init(this.scene, C.City);
       C.Police.init(this.scene);
+      C.Render.attachWetLayer(C.City.roadMesh);
+      C.Render.buildVolumetrics(C.City.lamps);
+      C.Render.refreshEnvironment();
       C.Life.init(this);
       C.Input.init(canvas, this.onAction.bind(this));
       C.Input.onEscape = this.togglePause.bind(this);
@@ -108,7 +114,10 @@ window.C = window.C || {};
       var wbtn = document.querySelector('.tbtn[data-act="weapon"]');
       if (wbtn) C.Weapons.bindButton(wbtn);
 
-      this.applyQuality(C.Save.data.quality || 'normal');
+      // ?q=low|normal|high force le palier (pratique pour tester et partager un lien)
+      var qs = (location.search.match(/[?&]q=(low|normal|high)/) || [])[1];
+      this.applyQuality(qs || C.Save.data.quality || 'normal');
+      this.applyDriveMode(C.Save.data.driving || 'wheel');
 
       window.addEventListener('resize', this.onResize.bind(this));
       this.bindUI();
@@ -118,25 +127,51 @@ window.C = window.C || {};
       return this;
     },
 
-    applyQuality: function (q) {
-      this.quality = q === 'low' ? 'low' : 'normal';
+    applyQuality: function (q, reload) {
+      var tiers = ['low', 'normal', 'high'];
+      this.quality = tiers.indexOf(q) >= 0 ? q : 'normal';
       C.Save.data.quality = this.quality;
       var low = this.quality === 'low';
-      if (this.renderer) this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
-      if (C.Peds) C.Peds.setMax(low ? 12 : 26);
-      if (C.Traffic) C.Traffic.setMax(low ? 7 : 12);
+      if (C.Render) C.Render.setTier(this.quality);
+      if (C.Peds) C.Peds.setMax(low ? 12 : (this.quality === 'high' ? 30 : 26));
+      if (C.Traffic) C.Traffic.setMax(low ? 7 : (this.quality === 'high' ? 14 : 12));
       if (this.scene && this.scene.fog) {
         this.scene.fog.near = low ? 90 : 150;
-        this.scene.fog.far = low ? 300 : 470;
       }
       var btn = document.getElementById('btnQuality');
-      if (btn) btn.textContent = 'QUALITÉ : ' + (low ? 'BASSE' : 'NORMALE');
+      if (btn) btn.textContent = 'QUALITÉ : ' + (low ? 'BASSE' : (this.quality === 'high' ? 'HAUTE' : 'NORMALE'));
       try { C.Save.save({ quality: this.quality }); } catch (e) { }
+      if (reload) {
+        this.saveNow(false);
+        location.reload();
+      }
     },
 
     toggleQuality: function () {
-      this.applyQuality(this.quality === 'low' ? 'normal' : 'low');
-      C.UI.toast('Qualité ' + (this.quality === 'low' ? 'basse' : 'normale'), 1400);
+      var order = ['low', 'normal', 'high'];
+      var i = order.indexOf(this.quality);
+      var next = order[(i + 1) % order.length];
+      var names = { low: 'basse', normal: 'normale', high: 'haute' };
+      C.UI.toast('Qualité ' + names[next] + ' · rechargement', 1600);
+      this.applyQuality(next, true);
+    },
+
+    // ---------- mode de conduite : VOLANT / ANALOGIQUE ----------
+    applyDriveMode: function (m) {
+      this.driveMode = (m === 'analog') ? 'analog' : 'wheel';
+      C.Save.data.driving = this.driveMode;
+      if (C.Input) C.Input.setDriveMode(this.driveMode);
+      var btn = document.getElementById('btnDrive');
+      if (btn) btn.textContent = 'CONDUITE : ' + (this.driveMode === 'wheel' ? 'VOLANT' : 'ANALOGIQUE');
+      try { C.Save.save({ driving: this.driveMode }); } catch (e) { }
+    },
+
+    toggleDriveMode: function () {
+      var next = this.driveMode === 'wheel' ? 'analog' : 'wheel';
+      this.applyDriveMode(next);
+      C.UI.toast(next === 'wheel'
+        ? 'Conduite : VOLANT (tourne le doigt autour du volant)'
+        : 'Conduite : ANALOGIQUE (penche le doigt a gauche ou a droite)', 2200);
     },
 
     bindUI: function () {
@@ -149,6 +184,8 @@ window.C = window.C || {};
       document.getElementById('btnSave').addEventListener('click', function () { self.saveNow(true); });
       var bq = document.getElementById('btnQuality');
       if (bq) bq.addEventListener('click', function () { self.toggleQuality(); });
+      var bd = document.getElementById('btnDrive');
+      if (bd) bd.addEventListener('click', function () { self.toggleDriveMode(); });
       document.getElementById('btnMenu').addEventListener('click', function () {
         self.setPaused(false, 'user');
         self.started = false;
@@ -167,6 +204,7 @@ window.C = window.C || {};
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (C.Render) C.Render.resize();
     },
 
     start: function (cont) {
@@ -229,7 +267,7 @@ window.C = window.C || {};
       if (this.fpsT >= 0.5) { this.fps = Math.round(this.frames / this.fpsT); this.frames = 0; this.fpsT = 0; }
       if (this.started && !this.paused) this.update(dt);
       else { C.FX.update(dt * 0.25); }
-      this.renderer.render(this.scene, this.camera);
+      C.Render.render(this.scene, this.camera, dt);
     },
 
     update: function (dt) {
@@ -300,6 +338,9 @@ window.C = window.C || {};
       car.driver = true;
       if (C.Traffic) C.Traffic.release(car);
       C.Player.mesh.visible = false;
+      document.body.classList.add('driving');
+      C.Input.gas = false; C.Input.rev = false; C.Input.wheelAngle = 0;
+      C.Input.updateDriveVisual();
       C.UI.prompt('<b>E</b> · SORTIR DU VÉHICULE');
       C.Save.data.stats.cars = C.Save.data.stats.cars || 0;
       this.audio.tone(180, 0.1, 'square', 0.04, 120);
@@ -315,6 +356,8 @@ window.C = window.C || {};
       C.Player.x = px; C.Player.z = pz; C.Player.y = 0; C.Player.onGround = true;
       C.Player.heading = c.heading;
       C.Player.mesh.visible = true;
+      document.body.classList.remove('driving');
+      C.Input.gas = false; C.Input.rev = false; C.Input.wheelAngle = 0;
       this.car = null;
       C.Cam.reset(c.heading + Math.PI);
       C.UI.speedo(null);
@@ -722,6 +765,7 @@ window.C = window.C || {};
     giveWeapon: function (id) { C.Weapons.give(id); C.Weapons.addAmmo(id === 'shotgun' ? 'shells' : 'rockets', 9); C.Weapons.equip(id); },
     night: function (p) { C.Life.setPhase(p); },
     quality: function (q) { Game.applyQuality(q); },
+    render: function () { return C.Render; },
     // pilote pour les tests automatiques
     key: function (code, down) { C.Input.keys[code] = !!down; },
     stick: function (x, y) { C.Input.stick.active = true; C.Input.stick.x = x; C.Input.stick.y = y; },

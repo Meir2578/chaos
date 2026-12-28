@@ -242,7 +242,8 @@ window.C = window.C || {};
       else { px = C.Player.x; pz = C.Player.z; ang = C.Player.heading; }
       c.save();
       c.translate(sx(px), sz(pz));
-      c.rotate(-ang);
+      // la carte a +y vers +z : l'avant du personnage doit pointer vers le bas a heading 0
+      c.rotate(Math.PI - ang);
       c.fillStyle = '#ffffff';
       c.beginPath();
       c.moveTo(0, -5.5); c.lineTo(4, 4.5); c.lineTo(0, 2.4); c.lineTo(-4, 4.5);

@@ -1,0 +1,539 @@
+// CHAOS 3D - rendu : paliers de qualité, textures PBR, reflets, bloom, volume, étalonnage
+window.C = window.C || {};
+(function () {
+  'use strict';
+
+  var TIERS = {
+    low: { post: false, bloom: 0, reflect: false, env: false, pbr: false, vol: 0, grade: 0, pixelRatio: 1.0 },
+    normal: { post: true, bloom: 0.55, reflect: true, env: true, pbr: true, vol: 0.0, grade: 1, pixelRatio: 1.25 },
+    high: { post: true, bloom: 0.85, reflect: true, env: true, pbr: true, vol: 1.0, grade: 1, pixelRatio: 1.6 }
+  };
+
+  var VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+  var FRAG_BRIGHT = [
+    'uniform sampler2D tDiffuse; uniform float threshold; varying vec2 vUv;',
+    'void main(){',
+    '  vec3 c = texture2D(tDiffuse, vUv).rgb;',
+    '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '  float k = max(0.0, l - threshold) / max(0.0001, 1.0 - threshold);',
+    '  gl_FragColor = vec4(c * k, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAG_BLUR = [
+    'uniform sampler2D tDiffuse; uniform vec2 dir; uniform vec2 res; varying vec2 vUv;',
+    'void main(){',
+    '  vec2 t = dir / res;',
+    '  vec3 s = texture2D(tDiffuse, vUv).rgb * 0.227027;',
+    '  s += texture2D(tDiffuse, vUv + t * 1.3846).rgb * 0.316216;',
+    '  s += texture2D(tDiffuse, vUv - t * 1.3846).rgb * 0.316216;',
+    '  s += texture2D(tDiffuse, vUv + t * 3.2308).rgb * 0.070270;',
+    '  s += texture2D(tDiffuse, vUv - t * 3.2308).rgb * 0.070270;',
+    '  gl_FragColor = vec4(s, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAG_COMPOSITE = [
+    'uniform sampler2D tScene; uniform sampler2D tBloom;',
+    'uniform float bloomStrength; uniform float exposure; uniform float contrast;',
+    'uniform float saturation; uniform float vignette; uniform float grain;',
+    'uniform float time; uniform vec3 tint; uniform float night;',
+    'varying vec2 vUv;',
+    'void main(){',
+    '  vec3 c = texture2D(tScene, vUv).rgb;',
+    '  vec3 b = texture2D(tBloom, vUv).rgb;',
+    '  c += b * bloomStrength;',
+    '  c *= exposure;',
+    '  c = c / (c + vec3(0.62)) * 1.55;',
+    '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '  c = mix(vec3(l), c, saturation);',
+    '  c = (c - 0.5) * contrast + 0.5;',
+    '  c *= tint;',
+    '  float d = distance(vUv, vec2(0.5));',
+    '  c *= 1.0 - vignette * smoothstep(0.30, 0.92, d);',
+    '  float n = fract(sin(dot(vUv * vec2(1.0, 1.7) + vec2(time * 0.7, time), vec2(12.9898, 78.233))) * 43758.5453);',
+    '  c += (n - 0.5) * grain;',
+    '  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAG_WET = [
+    'uniform sampler2D tMirror; uniform vec2 res; uniform float strength;',
+    'uniform float night; uniform vec3 wetTint; uniform float time;',
+    'varying vec2 vUv;',
+    'void main(){',
+    '  vec2 uv = gl_FragCoord.xy / res;',
+    '  vec2 wob = vec2(sin(uv.y * 84.0 + time * 1.6), cos(uv.x * 66.0 - time * 1.1)) * 0.0016;',
+    '  vec3 r = texture2D(tMirror, uv + wob).rgb;',
+    '  vec3 r2 = texture2D(tMirror, uv + wob + vec2(0.0, 0.011)).rgb;',
+    '  vec3 r3 = texture2D(tMirror, uv + wob + vec2(0.0, 0.024)).rgb;',
+    '  r = (r * 0.5 + r2 * 0.3 + r3 * 0.2);',
+    '  float fres = smoothstep(0.16, 0.94, uv.y);',
+    '  float puddle = 0.86 + 0.14 * sin(uv.x * 37.0) * sin(uv.y * 23.0);',
+    '  float lum = dot(r, vec3(0.299, 0.587, 0.114));',
+    '  float k = strength * (0.55 + 0.45 * night) * fres * puddle * (0.22 + 0.95 * lum);',
+    '  vec3 col = r * wetTint * (0.85 + 0.35 * night);',
+    '  gl_FragColor = vec4(col, clamp(k, 0.0, 0.60));',
+    '}'
+  ].join('\n');
+
+  function makeRT(w, h, srgb) {
+    var rt = new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      depthBuffer: true,
+      stencilBuffer: false
+    });
+    rt.texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    return rt;
+  }
+
+  // ---------- textures procédurales ----------
+  function noiseCanvas(size, base, spread, grain) {
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    var g = cv.getContext('2d');
+    g.fillStyle = base;
+    g.fillRect(0, 0, size, size);
+    var img = g.getImageData(0, 0, size, size);
+    var d = img.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var n = (Math.random() - 0.5) * spread;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+      d[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    if (grain) {
+      for (var k = 0; k < grain; k++) {
+        var x = Math.random() * size, y = Math.random() * size, r = Math.random() * 2 + 0.4;
+        g.fillStyle = 'rgba(0,0,0,' + (Math.random() * 0.10).toFixed(3) + ')';
+        g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill();
+      }
+    }
+    return cv;
+  }
+
+  function texFrom(cv, repeat) {
+    var t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat || 1, repeat || 1);
+    t.anisotropy = 2;
+    return t;
+  }
+
+  var R = {
+    tier: 'normal',
+    cfg: TIERS.normal,
+    renderer: null, scene: null,
+    rtScene: null, rtBright: null, rtBlurA: null, rtBlurB: null, rtMirror: null,
+    quadScene: null, quadCam: null, quadMesh: null,
+    matBright: null, matBlur: null, matComposite: null, matWet: null,
+    mirrorCam: null, wetLayer: null, mirrorTarget: new THREE.Vector3(),
+    envRT: null, cubeCam: null, envT: 0,
+    volMesh: null, night: 0,
+    textures: {}, ready: false,
+
+    init: function (renderer, scene) {
+      this.renderer = renderer;
+      this.scene = scene;
+      this.quadScene = new THREE.Scene();
+      this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      this.quadMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial());
+      this.quadMesh.frustumCulled = false;
+      this.quadScene.add(this.quadMesh);
+
+      this.matBright = new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: null }, threshold: { value: 0.68 } },
+        vertexShader: VERT, fragmentShader: FRAG_BRIGHT, depthTest: false, depthWrite: false
+      });
+      this.matBlur = new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: null }, dir: { value: new THREE.Vector2(1, 0) }, res: { value: new THREE.Vector2(1, 1) } },
+        vertexShader: VERT, fragmentShader: FRAG_BLUR, depthTest: false, depthWrite: false
+      });
+      this.matComposite = new THREE.ShaderMaterial({
+        uniforms: {
+          tScene: { value: null }, tBloom: { value: null },
+          bloomStrength: { value: 0.6 }, exposure: { value: 1.16 },
+          contrast: { value: 1.03 }, saturation: { value: 1.12 },
+          vignette: { value: 0.26 }, grain: { value: 0.022 }, time: { value: 0 },
+          tint: { value: new THREE.Color(1.02, 1.0, 1.05) }, night: { value: 0 }
+        },
+        vertexShader: VERT, fragmentShader: FRAG_COMPOSITE, depthTest: false, depthWrite: false
+      });
+      this.matWet = new THREE.ShaderMaterial({
+        uniforms: {
+          tMirror: { value: null }, res: { value: new THREE.Vector2(1, 1) },
+          strength: { value: 0.55 }, night: { value: 0 }, time: { value: 0 },
+          wetTint: { value: new THREE.Color(0.92, 0.94, 1.0) }
+        },
+        vertexShader: VERT.replace('vUv = uv;', 'vUv = uv;'),
+        fragmentShader: FRAG_WET,
+        transparent: true, depthWrite: false
+      });
+      this.mirrorCam = new THREE.PerspectiveCamera(60, 1, 0.5, 400);
+      this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
+      renderer.clippingPlanes = [this.clipPlane];
+      this.mirrorT = 0;
+      // lampadaires : quelques lumières ponctuelles autour du joueur, la nuit
+      this.lampLights = [];
+      for (var li = 0; li < 3; li++) {
+        var pl = new THREE.PointLight(0xffca82, 0, 26, 2);
+        pl.visible = false;
+        scene.add(pl);
+        this.lampLights.push(pl);
+      }
+      this.buildTextures();
+      this.ready = true;
+      return this;
+    },
+
+    buildTextures: function () {
+      this.textures.asphalt = texFrom(noiseCanvas(128, '#b9bec8', 34, 260), 1);
+      this.textures.asphaltRough = texFrom(noiseCanvas(128, '#5a5a5a', 110, 0), 1);
+      this.textures.paving = (function () {
+        var cv = document.createElement('canvas');
+        cv.width = cv.height = 128;
+        var g = cv.getContext('2d');
+        g.fillStyle = '#8f939c'; g.fillRect(0, 0, 128, 128);
+        for (var y = 0; y < 4; y++) {
+          for (var x = 0; x < 4; x++) {
+            var v = 132 + Math.random() * 26;
+            g.fillStyle = 'rgb(' + (v | 0) + ',' + (v | 0) + ',' + ((v + 6) | 0) + ')';
+            g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
+          }
+        }
+        g.strokeStyle = 'rgba(40,44,52,.55)';
+        g.lineWidth = 2;
+        for (var i = 0; i <= 4; i++) {
+          g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, 128); g.stroke();
+          g.beginPath(); g.moveTo(0, i * 32); g.lineTo(128, i * 32); g.stroke();
+        }
+        return texFrom(cv, 1);
+      })();
+
+      // façade : fenêtres + émissive (la ville s'allume la nuit)
+      var fw = 128, fh = 256;
+      var cv = document.createElement('canvas'); cv.width = fw; cv.height = fh;
+      var g2 = cv.getContext('2d');
+      g2.fillStyle = '#d9d2c4'; g2.fillRect(0, 0, fw, fh);
+      var em = document.createElement('canvas'); em.width = fw; em.height = fh;
+      var ge = em.getContext('2d');
+      ge.fillStyle = '#000'; ge.fillRect(0, 0, fw, fh);
+      for (var ry = 0; ry < 8; ry++) {
+        for (var rx = 0; rx < 4; rx++) {
+          var wx = rx * 32 + 8, wy = ry * 32 + 8;
+          g2.fillStyle = '#20242c';
+          g2.fillRect(wx, wy, 18, 16);
+          if (Math.random() < 0.55) {
+            ge.fillStyle = Math.random() < 0.25 ? '#ffd79a' : '#ffe9c4';
+            ge.fillRect(wx, wy, 18, 16);
+          }
+        }
+      }
+      // bandes d'étage
+      g2.fillStyle = 'rgba(255,255,255,.10)';
+      for (var b = 0; b < 8; b++) g2.fillRect(0, b * 32 + 28, fw, 2);
+      this.textures.facade = texFrom(cv, 1);
+      this.textures.facadeEmissive = texFrom(em, 1);
+
+      this.textures.carPaint = texFrom(noiseCanvas(64, '#ffffff', 10, 0), 1);
+    },
+
+    setTier: function (tier) {
+      this.tier = TIERS[tier] ? tier : 'normal';
+      this.cfg = TIERS[this.tier];
+      var r = this.renderer;
+      if (!r) return;
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.cfg.pixelRatio));
+      this.resize();
+      if (this.scene && this.scene.fog) {
+        var far = this.tier === 'low' ? 300 : (this.tier === 'high' ? 520 : 470);
+        this.scene.fog.far = far;
+      }
+      this.applyEnvironment();
+      if (this.volMesh) this.volMesh.visible = this.cfg.vol > 0;
+      if (this.wetLayer) this.wetLayer.visible = !!this.cfg.reflect;
+    },
+
+    resize: function () {
+      if (!this.renderer) return;
+      var size = new THREE.Vector2();
+      this.renderer.getDrawingBufferSize(size);
+      var w = size.x, h = size.y;
+      if (!w || !h) { w = window.innerWidth; h = window.innerHeight; }
+      if (this.rtScene) { this.rtScene.dispose(); this.rtBright.dispose(); this.rtBlurA.dispose(); this.rtBlurB.dispose(); }
+      if (this.rtMirror) this.rtMirror.dispose();
+      this.rtScene = makeRT(w, h, true);
+      this.rtBright = makeRT(w / 2, h / 2, true);
+      this.rtBlurA = makeRT(w / 2, h / 2, true);
+      this.rtBlurB = makeRT(w / 2, h / 2, true);
+      this.rtMirror = makeRT(w / 2, h / 2, true);
+      if (this.matBlur) {
+        this.matBlur.uniforms.res.value.set(w / 2, h / 2);
+      }
+      if (this.matWet) this.matWet.uniforms.res.value.set(w, h);
+    },
+
+    // ---------- environnement (reflets des matériaux) ----------
+    applyEnvironment: function () {
+      if (!this.scene || !this.renderer) return;
+      if (!this.cfg.env) {
+        if (this.scene.environment) this.scene.environment = null;
+        return;
+      }
+      if (!this.envRT) {
+        this.envRT = new THREE.WebGLCubeRenderTarget(128, {
+          generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter
+        });
+        this.cubeCam = new THREE.CubeCamera(0.6, 600, this.envRT);
+      }
+      this.scene.environment = this.envRT.texture;
+      this.envT = 0.01;
+    },
+
+    refreshEnvironment: function () {
+      if (!this.cfg.env || !this.cubeCam) return;
+      var px = C.Player ? C.Player.x : 0, pz = C.Player ? C.Player.z : 0;
+      this.cubeCam.position.set(px, 6, pz);
+      var oldVis = this.wetLayer ? this.wetLayer.visible : false;
+      if (this.wetLayer) this.wetLayer.visible = false;
+      this.cubeCam.update(this.renderer, this.scene);
+      if (this.wetLayer) this.wetLayer.visible = oldVis;
+    },
+
+    // ---------- couche mouillée réfléchissante ----------
+    attachWetLayer: function (roadInstancedMesh) {
+      if (!roadInstancedMesh) return;
+      var geo = roadInstancedMesh.geometry.clone();
+      var mesh = new THREE.InstancedMesh(geo, this.matWet, roadInstancedMesh.count);
+      mesh.instanceMatrix.copy(roadInstancedMesh.instanceMatrix);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.position.y = 0.028;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
+      this.scene.add(mesh);
+      this.wetLayer = mesh;
+      mesh.visible = !!this.cfg.reflect;
+    },
+
+    // ---------- halos volumétriques (nuit) ----------
+    buildVolumetrics: function (lamps) {
+      if (!lamps || !lamps.length) return;
+      var coneGeo = new THREE.ConeGeometry(2.2, 6.2, 7, 1, true);
+      var mat = new THREE.MeshBasicMaterial({
+        color: 0xffd9a0, transparent: true, opacity: 0.0, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      });
+      var mesh = new THREE.InstancedMesh(coneGeo, mat, lamps.length);
+      var m = new THREE.Matrix4();
+      for (var i = 0; i < lamps.length; i++) {
+        m.makeTranslation(lamps[i].x, 2.4, lamps[i].z);
+        mesh.setMatrixAt(i, m);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 3;
+      mesh.visible = this.cfg.vol > 0;
+      this.scene.add(mesh);
+      this.volMesh = mesh;
+    },
+
+    updateLamps: function (px, pz, lamps) {
+      if (!this.lampLights || !lamps || !lamps.length) return;
+      var k = this.night;
+      var want = this.cfg.vol > 0 || this.cfg.pbr ? k : 0;
+      if (want < 0.1) {
+        for (var j = 0; j < this.lampLights.length; j++) this.lampLights[j].visible = false;
+        return;
+      }
+      // les 3 lampadaires les plus proches
+      var best = [];
+      for (var i = 0; i < lamps.length; i++) {
+        var d = C.dist2(px, pz, lamps[i].x, lamps[i].z);
+        if (best.length < 3) { best.push({ l: lamps[i], d: d }); best.sort(function (a, b) { return a.d - b.d; }); }
+        else if (d < best[2].d) { best[2] = { l: lamps[i], d: d }; best.sort(function (a, b) { return a.d - b.d; }); }
+      }
+      for (var k2 = 0; k2 < this.lampLights.length; k2++) {
+        var pl = this.lampLights[k2];
+        var b = best[k2];
+        if (!b || b.d > 60 * 60) { pl.visible = false; continue; }
+        pl.visible = true;
+        pl.position.set(b.l.x, 5.1, b.l.z);
+        pl.intensity = 9.5 * k;
+        pl.distance = 30;
+      }
+    },
+
+    setNight: function (k) {
+      this.night = k;
+      if (this.matComposite) this.matComposite.uniforms.night.value = k;
+      if (this.matWet) this.matWet.uniforms.night.value = k;
+      if (this.volMesh) {
+        this.volMesh.material.opacity = 0.16 * k * (this.cfg.vol || 0);
+        this.volMesh.visible = this.cfg.vol > 0 && k > 0.12;
+      }
+      if (this.matComposite) {
+        // la nuit : plus de contraste, moins de saturation, vignettage plus fort
+        this.matComposite.uniforms.vignette.value = 0.30 + 0.18 * k;
+        this.matComposite.uniforms.bloomStrength.value = this.cfg.bloom * (0.75 + 0.55 * k);
+        this.matComposite.uniforms.saturation.value = 1.14 - 0.10 * k;
+      }
+      if (this.matWet) this.matWet.uniforms.strength.value = this.cfg.reflect ? (0.26 + 0.9 * k) : 0;
+    },
+
+    // ---------- boucle de rendu ----------
+    render: function (scene, camera, dt) {
+      var r = this.renderer;
+      if (!this.cfg.post || !this.rtScene) {
+        r.setRenderTarget(null);
+        r.render(scene, camera);
+        return;
+      }
+      // 1. reflet plan (route mouillée)
+      this.mirrorT += (dt || 0.016);
+      if (this.cfg.reflect && this.wetLayer && this.wetLayer.visible && this.mirrorT > 0.05) {
+        this.mirrorT = 0;
+        this.renderMirror(scene, camera);
+      }
+      // 2. scène
+      r.setRenderTarget(this.rtScene);
+      r.clear();
+      r.render(scene, camera);
+
+      // 3. bloom
+      if (this.cfg.bloom > 0) {
+        this.matBright.uniforms.tDiffuse.value = this.rtScene.texture;
+        this.blit(this.matBright, this.rtBright);
+        this.matBlur.uniforms.tDiffuse.value = this.rtBright.texture;
+        this.matBlur.uniforms.dir.value.set(3.4, 0);
+        this.blit(this.matBlur, this.rtBlurA);
+        this.matBlur.uniforms.tDiffuse.value = this.rtBlurA.texture;
+        this.matBlur.uniforms.dir.value.set(0, 3.4);
+        this.blit(this.matBlur, this.rtBlurB);
+      }
+
+      // 4. composite + étalonnage
+      var u = this.matComposite.uniforms;
+      u.tScene.value = this.rtScene.texture;
+      u.tBloom.value = this.rtBlurB ? this.rtBlurB.texture : this.rtScene.texture;
+      u.time.value = (u.time.value + (dt || 0.016)) % 100;
+      this.blit(this.matComposite, null);
+    },
+
+    blit: function (material, target) {
+      this.quadMesh.material = material;
+      this.renderer.setRenderTarget(target);
+      this.renderer.clear();
+      this.renderer.render(this.quadScene, this.quadCam);
+    },
+
+    renderMirror: function (scene, camera) {
+      var mh = 0.03;
+      this.clipPlane.constant = -mh;
+      var cam = this.mirrorCam;
+      cam.fov = camera.fov;
+      cam.aspect = camera.aspect;
+      cam.near = camera.near;
+      cam.far = camera.far;
+      cam.updateProjectionMatrix();
+      cam.position.set(camera.position.x, 2 * mh - camera.position.y, camera.position.z);
+      var fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      this.mirrorTarget.set(
+        camera.position.x + fwd.x * 20,
+        2 * mh - (camera.position.y + fwd.y * 20),
+        camera.position.z + fwd.z * 20
+      );
+      cam.up.set(0, -1, 0);
+      cam.lookAt(this.mirrorTarget);
+      cam.updateMatrixWorld();
+
+      var wasVisible = this.wetLayer ? this.wetLayer.visible : false;
+      if (this.wetLayer) this.wetLayer.visible = false;
+      var playerMesh = C.Player ? C.Player.mesh : null;
+      var pv = playerMesh ? playerMesh.visible : false;
+      if (playerMesh) playerMesh.visible = false;
+      var peds = C.Peds && C.Peds.meshes ? C.Peds.meshes : [];
+      var i;
+      for (i = 0; i < peds.length; i++) peds[i].visible = false;
+
+      this.renderer.setRenderTarget(this.rtMirror);
+      this.renderer.clear();
+      this.renderer.render(scene, cam);
+
+      if (this.wetLayer) this.wetLayer.visible = wasVisible;
+      if (playerMesh) playerMesh.visible = pv;
+      for (i = 0; i < peds.length; i++) peds[i].visible = true;
+      this.clipPlane.constant = 1e6;
+      if (this.matWet) this.matWet.uniforms.tMirror.value = this.rtMirror.texture;
+    },
+
+    // ---------- matériaux PBR ----------
+    pbr: function () { return !!this.cfg.pbr; },
+
+    // multiplie les UV de la carte par l'echelle de chaque instance (evite l'etirement)
+    uvInstanced: function (mat) {
+      mat.userData.uvScale = true;
+      var prev = mat.onBeforeCompile;
+      mat.onBeforeCompile = function (shader, renderer) {
+        if (prev) prev(shader, renderer);
+        shader.vertexShader = 'attribute vec2 uvScale;\n' + shader.vertexShader.replace(
+          '#include <uv_vertex>',
+          '#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv *= uvScale;\n#endif'
+        );
+      };
+      mat.customProgramCacheKey = function () { return 'uvs'; };
+      return mat;
+    },
+
+    roadMaterial: function () {
+      if (!this.cfg.pbr) return C.mat(0x2b2f39);
+      var t = this.textures;
+      return this.uvInstanced(new THREE.MeshStandardMaterial({
+        color: 0x6d6c68, map: t.asphalt, roughnessMap: t.asphaltRough,
+        roughness: 0.78, metalness: 0.02, envMapIntensity: 0.45
+      }));
+    },
+
+    sidewalkMaterial: function () {
+      if (!this.cfg.pbr) return C.mat(0x8d919c);
+      return this.uvInstanced(new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: this.textures.paving, roughness: 0.86, metalness: 0.02
+      }));
+    },
+
+    facadeMaterial: function () {
+      if (!this.cfg.pbr) return new THREE.MeshLambertMaterial({ color: 0xffffff });
+      var m = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: this.textures.facade,
+        emissiveMap: this.textures.facadeEmissive,
+        emissive: new THREE.Color(0xffcf8a), emissiveIntensity: 0.0,
+        roughness: 0.74, metalness: 0.02
+      });
+      m.userData.facade = true;
+      this.facades = this.facades || [];
+      this.facades.push(m);
+      return m;
+    },
+
+    carMaterial: function (color) {
+      if (!this.cfg.pbr) return C.mat(color);
+      return new THREE.MeshStandardMaterial({
+        color: color, map: this.textures.carPaint,
+        roughness: 0.28, metalness: 0.55, envMapIntensity: 1.35
+      });
+    },
+
+    updateFacades: function () {
+      if (!this.facades) return;
+      var e = this.night * (this.cfg.pbr ? 1.25 : 0);
+      for (var i = 0; i < this.facades.length; i++) this.facades[i].emissiveIntensity = e;
+    }
+  };
+
+  C.Render = R;
+})();

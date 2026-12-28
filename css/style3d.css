@@ -152,3 +152,43 @@ body.is-touch #toast{top:calc(216px + env(safe-area-inset-top))}
 @media (pointer:fine){
   #btnMute{display:block}
 }
+
+/* ---------- conduite : volant / analogique + pedales ---------- */
+#wheelBase,#analogTrack{display:none}
+body.driving #stickBase{display:none}
+body.driving.drive-wheel #wheelBase{display:block}
+body.driving.drive-analog #analogTrack{display:flex}
+body.driving #touchBtns{display:none}
+body.driving #pedals{display:flex}
+
+#wheelBase{position:absolute;left:14px;bottom:calc(16px + env(safe-area-inset-bottom));
+  width:148px;height:148px;border-radius:50%;border:9px solid rgba(255,255,255,.22);
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.10),rgba(255,255,255,.03) 62%,transparent 66%);
+  box-shadow:inset 0 0 22px rgba(0,0,0,.35)}
+#wheelBase::before,#wheelBase::after{content:"";position:absolute;left:50%;top:50%;
+  width:64px;height:6px;margin:-3px 0 0 -32px;border-radius:3px;background:rgba(255,255,255,.22)}
+#wheelBase::after{transform:rotate(60deg)}
+#wheelBase::before{transform:rotate(-60deg)}
+#wheelMark{position:absolute;left:50%;top:6px;width:12px;height:12px;margin-left:-6px;border-radius:50%;
+  background:var(--accent2,#ffd34d);box-shadow:0 0 10px rgba(255,211,77,.8);
+  transform-origin:50% 68px}
+#wheelHub{position:absolute;left:0;right:0;top:50%;margin-top:-7px;text-align:center;font-size:10px;
+  font-weight:800;letter-spacing:.12em;color:rgba(255,255,255,.45);pointer-events:none}
+
+#analogTrack{position:absolute;left:16px;bottom:calc(30px + env(safe-area-inset-bottom));
+  width:180px;height:64px;border-radius:32px;background:rgba(255,255,255,.07);
+  border:2px solid rgba(255,255,255,.18);align-items:center;justify-content:center;overflow:hidden}
+#analogKnob{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.55);
+  border:2px solid rgba(255,255,255,.8);transition:transform .04s linear}
+#analogTrack .aLabel{position:absolute;left:10px;font-size:11px;font-weight:900;color:rgba(255,255,255,.4)}
+#analogTrack .aLabel.r{left:auto;right:10px}
+
+#pedals{position:absolute;right:14px;bottom:calc(118px + env(safe-area-inset-bottom));
+  display:none;flex-direction:column;gap:12px;align-items:center;pointer-events:auto}
+.tbtn.pedal{width:76px;height:70px;font-size:24px;background:rgba(20,24,34,.72)}
+.tbtn.pedal.gas{width:92px;height:92px;background:rgba(61,220,132,.82);border-color:#b9ffd6;color:#04160b}
+
+/* en voiture : le bouton d'action passe a gauche (la droite est aux pedales) */
+body.driving #actionBtn{right:auto;left:20px;bottom:calc(186px + env(safe-area-inset-bottom));width:88px}
+body.driving #speedo{right:16px;bottom:calc(300px + env(safe-area-inset-bottom))}
+body.driving #toast{opacity:.92}

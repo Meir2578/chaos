@@ -9,6 +9,9 @@ window.C = window.C || {};
     look: { dx: 0, dy: 0 },
     lookGesture: false,      // un glissement volontaire de caméra est en cours
     throttle: 0, steer: 0, brake: false,
+    driveMode: 'wheel',        // 'wheel' (volant) | 'analog' (joystick gauche/droite)
+    wheelAngle: 0, _lastAng: null, inCar: false,
+    gas: false, rev: false,
     fire: false, firePressed: false,
     action: false,
     pointerLocked: false,
@@ -87,11 +90,16 @@ window.C = window.C || {};
 
       function stickStart(e) {
         var t = e.changedTouches ? e.changedTouches[0] : e;
+        self._lastAng = null;
         self.stick.active = true;
         self.stick.id = t.identifier;
-        var r = base.getBoundingClientRect();
-        self.stick.cx = r.left + r.width / 2;
-        self.stick.cy = r.top + r.height / 2;
+        var ref = base;
+        if (self.inCar && self.driveMode === 'wheel') {
+          ref = document.getElementById('wheelBase') || base;
+        }
+        var r2 = ref.getBoundingClientRect();
+        self.stick.cx = r2.left + r2.width / 2;
+        self.stick.cy = r2.top + r2.height / 2;
         stickMove(e);
       }
       function stickMove(e) {
@@ -102,10 +110,26 @@ window.C = window.C || {};
           if (t.identifier !== self.stick.id) continue;
           var dx = t.clientX - self.stick.cx, dy = t.clientY - self.stick.cy;
           var l = Math.sqrt(dx * dx + dy * dy) || 1;
+          // --- en voiture avec le volant : on tourne autour du moyeu ---
+          if (self.inCar && self.driveMode === 'wheel') {
+            if (l < 16) continue;                       // trop pres du centre : on ignore
+            var a = Math.atan2(dy, dx);
+            if (self._lastAng !== null) {
+              var d = a - self._lastAng;
+              while (d > Math.PI) d -= Math.PI * 2;
+              while (d < -Math.PI) d += Math.PI * 2;
+              self.wheelAngle = Math.max(-2.2, Math.min(2.2, self.wheelAngle + d));
+            }
+            self._lastAng = a;
+            self.stick.x = 0; self.stick.y = 0;
+            self.updateDriveVisual();
+            continue;
+          }
           var cl = Math.min(l, MAXR);
           self.stick.x = (dx / l) * (cl / MAXR);
           self.stick.y = (dy / l) * (cl / MAXR);
           if (knob) knob.style.transform = 'translate(' + (self.stick.x * MAXR) + 'px,' + (self.stick.y * MAXR) + 'px)';
+          if (self.inCar) self.updateDriveVisual();
         }
       }
       function stickEnd(e) {
@@ -113,8 +137,9 @@ window.C = window.C || {};
         for (var i = 0; i < list.length; i++) {
           if (!list[i] || list[i].identifier === self.stick.id) {
             self.stick.active = false; self.stick.id = null;
-            self.stick.x = 0; self.stick.y = 0;
+            self.stick.x = 0; self.stick.y = 0; self._lastAng = null;
             if (knob) knob.style.transform = 'translate(0,0)';
+            if (self.inCar) self.updateDriveVisual();
             return;
           }
         }
@@ -201,6 +226,23 @@ window.C = window.C || {};
       }
     },
 
+    setDriveMode: function (mode) {
+      this.driveMode = mode === 'analog' ? 'analog' : 'wheel';
+      this.wheelAngle = 0;
+      if (document.body) {
+        document.body.classList.toggle('drive-wheel', this.driveMode === 'wheel');
+        document.body.classList.toggle('drive-analog', this.driveMode === 'analog');
+      }
+      this.updateDriveVisual();
+    },
+
+    updateDriveVisual: function () {
+      var mark = document.getElementById('wheelMark');
+      if (mark) mark.style.transform = 'rotate(' + (this.wheelAngle * 57.2958) + 'deg)';
+      var ak = document.getElementById('analogKnob');
+      if (ak) ak.style.transform = 'translateX(' + (this.stick.x * 52) + 'px)';
+    },
+
     triggerAction: function () {
       this.action = true;
       if (this.onAction) this.onAction();
@@ -216,6 +258,10 @@ window.C = window.C || {};
         if (down) this.triggerAction();
       } else if (act === 'weapon') {
         if (down && this.onWheel) this.onWheel();
+      } else if (act === 'gas') {
+        this.gas = !!down;
+      } else if (act === 'reverse') {
+        this.rev = !!down;
       }
     },
 
@@ -233,9 +279,27 @@ window.C = window.C || {};
       this.moveX = x; this.moveZ = z;
       this.run = !!(k.ShiftLeft || k.ShiftRight) || (this.stick.active && mag > 0.94);
       this.brake = !!k.Space && inCar;
+      this.inCar = !!inCar;
       if (inCar) {
-        this.throttle = z;
-        this.steer = x;
+        // --- conduite : pedales dediees + volant / analogique ---
+        var ped = (this.gas ? 1 : 0) - (this.rev ? 1 : 0);
+        this.throttle = C.clamp(z + ped, -1, 1);
+        var kx = 0;
+        if (k.KeyA || k.ArrowLeft) kx -= 1;
+        if (k.KeyD || k.ArrowRight) kx += 1;
+        var steer;
+        if (kx !== 0) steer = kx;
+        else if (this.driveMode === 'wheel') steer = C.clamp(this.wheelAngle / 1.1, -1, 1);
+        else steer = this.stick.x;
+        if (!this.stick.active && this.driveMode === 'wheel' && this.wheelAngle !== 0) {
+          this.wheelAngle *= 0.90;                    // le volant revient au centre
+          if (Math.abs(this.wheelAngle) < 0.01) this.wheelAngle = 0;
+          this.updateDriveVisual();
+        }
+        this.steer = steer;
+      } else {
+        this.throttle = 0; this.steer = 0;
+        if (this.gas || this.rev) { this.gas = false; this.rev = false; }
       }
       return this;
     },

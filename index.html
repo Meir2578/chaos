@@ -18,7 +18,7 @@ window.addEventListener('unhandledrejection', function (e) {
   window.__errs.push('promise: ' + String(e.reason));
 });
 </script>
-<link rel="stylesheet" href="css/style3d.css?v=20261228-4">
+<link rel="stylesheet" href="css/style3d.css?v=20261228-6">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%23111'/><text x='32' y='46' font-size='40' font-family='Arial Black,sans-serif' fill='%23ff4d2e' text-anchor='middle'>C</text></svg>">
 </head>
 <body>
@@ -76,6 +76,7 @@ window.addEventListener('unhandledrejection', function (e) {
         <span>Joystick à gauche : marcher (à fond = courir)</span>
         <span>Glisse à droite : caméra</span>
         <span>Boutons TIR, SAUT, ARME</span>
+        <span>En voiture : volant à gauche, p&#233;dales à droite</span>
         <span>Le bouton d'action s'allume quand tu peux faire quelque chose</span>
         <span>Entre dans les commerces : les articles sont au comptoir</span>
       </div>
@@ -93,6 +94,7 @@ window.addEventListener('unhandledrejection', function (e) {
       <button id="btnResume" class="btn primary">REPRENDRE</button>
       <button id="btnSave" class="btn">SAUVEGARDER</button>
       <button id="btnQuality" class="btn">QUALITÉ : NORMALE</button>
+      <button id="btnDrive" class="btn">CONDUITE : VOLANT</button>
       <button id="btnMenu" class="btn">MENU</button>
     </div>
     <p class="best" id="pauseStats"></p>
@@ -123,11 +125,17 @@ window.addEventListener('unhandledrejection', function (e) {
 <div id="touchUI" class="hidden">
   <div id="stickZone">
     <div id="stickBase"><div id="stickKnob"></div></div>
+    <div id="wheelBase"><div id="wheelMark"></div><div id="wheelHub">VOLANT</div></div>
+    <div id="analogTrack"><div id="analogKnob"></div><span class="aLabel">G</span><span class="aLabel r">D</span></div>
   </div>
   <div id="touchBtns">
     <button class="tbtn mid" data-act="jump">SAUT</button>
     <button class="tbtn mid" data-act="weapon">ARME</button>
     <button class="tbtn big" data-act="fire">TIR</button>
+  </div>
+  <div id="pedals">
+    <button class="tbtn pedal" data-act="reverse" aria-label="Reculer">&#9660;</button>
+    <button class="tbtn pedal gas" data-act="gas" aria-label="Accelerer">&#9650;</button>
   </div>
   <button id="actionBtn" class="tbtn action off" data-act="action" aria-label="Action">
     <span id="actionLabel">E</span><small id="actionSub"></small>
@@ -136,23 +144,24 @@ window.addEventListener('unhandledrejection', function (e) {
 <button id="btnPause" class="chip hidden" aria-label="Pause">II</button>
 <button id="btnMute" class="chip mute" aria-label="Son">&#9835;</button>
 
-<script src="vendor/three.min.js?v=20261228-4"></script>
-<script src="js3d/util.js?v=20261228-4"></script>
-<script src="js3d/save.js?v=20261228-4"></script>
-<script src="js3d/weapons.js?v=20261228-4"></script>
-<script src="js3d/city.js?v=20261228-4"></script>
-<script src="js3d/fx.js?v=20261228-4"></script>
-<script src="js3d/cars.js?v=20261228-4"></script>
-<script src="js3d/player.js?v=20261228-4"></script>
-<script src="js3d/input.js?v=20261228-4"></script>
-<script src="js3d/missions.js?v=20261228-4"></script>
-<script src="js3d/shops.js?v=20261228-4"></script>
-<script src="js3d/interiors.js?v=20261228-4"></script>
-<script src="js3d/peds.js?v=20261228-4"></script>
-<script src="js3d/traffic.js?v=20261228-4"></script>
-<script src="js3d/police.js?v=20261228-4"></script>
-<script src="js3d/life.js?v=20261228-4"></script>
-<script src="js3d/ui.js?v=20261228-4"></script>
-<script src="js3d/game.js?v=20261228-4"></script>
+<script src="vendor/three.min.js?v=20261228-6"></script>
+<script src="js3d/util.js?v=20261228-6"></script>
+<script src="js3d/save.js?v=20261228-6"></script>
+<script src="js3d/weapons.js?v=20261228-6"></script>
+<script src="js3d/render.js?v=20261228-6"></script>
+<script src="js3d/city.js?v=20261228-6"></script>
+<script src="js3d/fx.js?v=20261228-6"></script>
+<script src="js3d/cars.js?v=20261228-6"></script>
+<script src="js3d/player.js?v=20261228-6"></script>
+<script src="js3d/input.js?v=20261228-6"></script>
+<script src="js3d/missions.js?v=20261228-6"></script>
+<script src="js3d/shops.js?v=20261228-6"></script>
+<script src="js3d/interiors.js?v=20261228-6"></script>
+<script src="js3d/peds.js?v=20261228-6"></script>
+<script src="js3d/traffic.js?v=20261228-6"></script>
+<script src="js3d/police.js?v=20261228-6"></script>
+<script src="js3d/life.js?v=20261228-6"></script>
+<script src="js3d/ui.js?v=20261228-6"></script>
+<script src="js3d/game.js?v=20261228-6"></script>
 </body>
 </html>

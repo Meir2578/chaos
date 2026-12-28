@@ -4,14 +4,14 @@ window.C = window.C || {};
   'use strict';
 
   var KEYS = [
-    { t: 0.00, sky: 0x0d1426, fog: 0x141c2e, sun: 0x44557f, si: 0.18, hemi: 0.42, lamp: 1 },
+    { t: 0.00, sky: 0x101a30, fog: 0x16203a, sun: 0x4a5c88, si: 0.22, hemi: 0.55, lamp: 1 },
     { t: 0.20, sky: 0x1d2942, fog: 0x24304a, sun: 0x6a7fa8, si: 0.30, hemi: 0.45, lamp: 0.7 },
     { t: 0.29, sky: 0xd08a60, fog: 0xdda078, sun: 0xffb070, si: 0.80, hemi: 0.78, lamp: 0.1 },
     { t: 0.38, sky: 0x8fb8dd, fog: 0x9dc0e0, sun: 0xfff4d8, si: 1.15, hemi: 1.00, lamp: 0 },
     { t: 0.66, sky: 0x8fb8dd, fog: 0x9dc0e0, sun: 0xfff4d8, si: 1.15, hemi: 1.00, lamp: 0 },
     { t: 0.75, sky: 0xd8804f, fog: 0xdd9464, sun: 0xff9a55, si: 0.78, hemi: 0.72, lamp: 0.25 },
     { t: 0.84, sky: 0x1b2438, fog: 0x202a42, sun: 0x5a6a90, si: 0.32, hemi: 0.52, lamp: 0.85 },
-    { t: 1.00, sky: 0x0d1426, fog: 0x141c2e, sun: 0x44557f, si: 0.18, hemi: 0.42, lamp: 1 }
+    { t: 1.00, sky: 0x101a30, fog: 0x16203a, sun: 0x4a5c88, si: 0.22, hemi: 0.55, lamp: 1 }
   ];
 
   var cA = new THREE.Color(), cB = new THREE.Color(), cOut = new THREE.Color();
@@ -93,6 +93,12 @@ window.C = window.C || {};
         C.City.lampHeads.material.color.copy(cOut);
       }
       if (g.fill) g.fill.intensity = 0.12 + 0.25 * (1 - lamp);
+      if (C.Render) {
+        C.Render.setNight(lamp);
+        C.Render.updateFacades();
+        var px = C.Player ? C.Player.x : 0, pz = C.Player ? C.Player.z : 0;
+        C.Render.updateLamps(px, pz, C.City.lamps);
+      }
     }
   };
 

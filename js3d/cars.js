@@ -15,7 +15,7 @@ window.C = window.C || {};
   function makeMesh(type, color, police) {
     var t = TYPES[type] || TYPES.sedan;
     var g = new THREE.Group();
-    var body = C.box(t.wid, t.h, t.len, color);
+    var body = new THREE.Mesh(new THREE.BoxGeometry(t.wid, t.h, t.len), C.Render.carMaterial(color));
     body.position.y = 0.62;
     g.add(body);
 
@@ -24,7 +24,7 @@ window.C = window.C || {};
     g.add(cabin);
 
     if (type === 'van') {
-      var cargo = C.box(t.wid * 0.98, t.h * 1.5, t.len * 0.45, color);
+      var cargo = new THREE.Mesh(new THREE.BoxGeometry(t.wid * 0.98, t.h * 1.5, t.len * 0.45), C.Render.carMaterial(color));
       cargo.position.set(0, 0.62 + t.h * 0.7, -t.len * 0.22);
       g.add(cargo);
     }
@@ -203,7 +203,8 @@ window.C = window.C || {};
           car.speed = C.clamp(car.speed, -spec.vmax * 0.42, spec.vmax);
 
           var grip = Math.min(1, Math.abs(car.speed) / 8);
-          car.heading += steer * spec.grip * dt * grip * (car.speed < 0 ? -1 : 1);
+          // steer > 0 = doigt a droite : le cap doit diminuer (l'avant tourne vers la droite ecran)
+          car.heading -= steer * spec.grip * dt * grip * (car.speed < 0 ? -1 : 1);
 
           var nx = car.x + Math.sin(car.heading) * car.speed * dt;
           var nz = car.z + Math.cos(car.heading) * car.speed * dt;

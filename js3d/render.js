@@ -58,23 +58,54 @@ window.C = window.C || {};
     '}'
   ].join('\n');
 
+  var VERT_WET = [
+    'varying vec2 vUv;',
+    'varying vec3 vWorld;',
+    'void main(){',
+    '  vec4 wp = instanceMatrix * vec4(position, 1.0);',
+    '  wp = modelMatrix * wp;',
+    '  vWorld = wp.xyz;',
+    '  vUv = uv;',
+    '  gl_Position = projectionMatrix * viewMatrix * wp;',
+    '}'
+  ].join('\n');
+
   var FRAG_WET = [
     'uniform sampler2D tMirror; uniform vec2 res; uniform float strength;',
     'uniform float night; uniform vec3 wetTint; uniform float time;',
     'varying vec2 vUv;',
+    'varying vec3 vWorld;',
+    'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+    'float vnoise(vec2 p){',
+    '  vec2 i = floor(p), f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));',
+    '  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);',
+    '}',
     'void main(){',
     '  vec2 uv = gl_FragCoord.xy / res;',
-    '  vec2 wob = vec2(sin(uv.y * 84.0 + time * 1.6), cos(uv.x * 66.0 - time * 1.1)) * 0.0016;',
-    '  vec3 r = texture2D(tMirror, uv + wob).rgb;',
-    '  vec3 r2 = texture2D(tMirror, uv + wob + vec2(0.0, 0.011)).rgb;',
-    '  vec3 r3 = texture2D(tMirror, uv + wob + vec2(0.0, 0.024)).rgb;',
-    '  r = (r * 0.5 + r2 * 0.3 + r3 * 0.2);',
-    '  float fres = smoothstep(0.16, 0.94, uv.y);',
-    '  float puddle = 0.86 + 0.14 * sin(uv.x * 37.0) * sin(uv.y * 23.0);',
+    '  vec2 pix = 1.0 / res;',
+    // taches d'humidite stables dans le monde : seules des plaques refletent
+    '  float big = vnoise(vWorld.xz * 0.075);',
+    '  float small_ = vnoise(vWorld.xz * 0.42);',
+    '  float wet = smoothstep(0.40, 0.60, big * 0.62 + small_ * 0.38);',
+    '  wet = 0.14 + 0.86 * wet;',
+    // flou : 5 prises verticales + une perturbation douce (la route n est pas un miroir)
+    '  vec2 jit = vec2((vnoise(vWorld.xz * 2.7 + time * 0.15) - 0.5) * 3.0,',
+    '                  (vnoise(vWorld.zx * 1.9 - time * 0.11) - 0.5) * 6.0) * pix;',
+    '  vec3 acc = vec3(0.0); float wsum = 0.0;',
+    '  for (int i = 0; i < 5; i++) {',
+    '    float fi = float(i);',
+    '    float w = 1.0 / (1.0 + fi * 1.2);',
+    '    acc += texture2D(tMirror, uv + jit + vec2(0.0, fi * 0.0075)).rgb * w;',
+    '    wsum += w;',
+    '  }',
+    '  vec3 r = acc / wsum;',
     '  float lum = dot(r, vec3(0.299, 0.587, 0.114));',
-    '  float k = strength * (0.55 + 0.45 * night) * fres * puddle * (0.22 + 0.95 * lum);',
-    '  vec3 col = r * wetTint * (0.85 + 0.35 * night);',
-    '  gl_FragColor = vec4(col, clamp(k, 0.0, 0.60));',
+    '  vec3 col = mix(vec3(lum), r, 0.72) * wetTint;',        // pas de teinte ciel
+    '  float fres = pow(smoothstep(0.20, 0.99, uv.y), 1.3);',  // fort au loin, rien sous les pieds
+    '  float k = strength * fres * wet * (0.45 + 0.55 * lum);',
+    '  gl_FragColor = vec4(col, clamp(k, 0.0, 0.55));',
     '}'
   ].join('\n');
 
@@ -167,10 +198,10 @@ window.C = window.C || {};
       this.matWet = new THREE.ShaderMaterial({
         uniforms: {
           tMirror: { value: null }, res: { value: new THREE.Vector2(1, 1) },
-          strength: { value: 0.55 }, night: { value: 0 }, time: { value: 0 },
-          wetTint: { value: new THREE.Color(0.92, 0.94, 1.0) }
+          strength: { value: 0.30 }, night: { value: 0 }, time: { value: 0 },
+          wetTint: { value: new THREE.Color(0.86, 0.87, 0.88) }
         },
-        vertexShader: VERT.replace('vUv = uv;', 'vUv = uv;'),
+        vertexShader: VERT_WET,
         fragmentShader: FRAG_WET,
         transparent: true, depthWrite: false
       });
@@ -382,7 +413,10 @@ window.C = window.C || {};
         this.matComposite.uniforms.bloomStrength.value = this.cfg.bloom * (0.75 + 0.55 * k);
         this.matComposite.uniforms.saturation.value = 1.14 - 0.10 * k;
       }
-      if (this.matWet) this.matWet.uniforms.strength.value = this.cfg.reflect ? (0.26 + 0.9 * k) : 0;
+      if (this.matWet) {
+        this.matWet.uniforms.strength.value = this.cfg.reflect ? (1.0 + 1.2 * k) : 0;
+        this.matWet.uniforms.wetTint.value.setRGB(0.86 + 0.09 * k, 0.87 + 0.09 * k, 0.88 + 0.12 * k);
+      }
     },
 
     // ---------- boucle de rendu ----------

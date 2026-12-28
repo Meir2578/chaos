@@ -192,7 +192,7 @@ window.C = window.C || {};
       var portrait = (camera.aspect || 1.6) < 1 ? 1.26 : 1;
       if (opts.mode === 'car') {
         desiredYaw = opts.heading + Math.PI + this.yaw;
-        dist = 9.2 * portrait; height = 2.6 * (portrait > 1 ? 1.1 : 1); lookAhead = 1.5;
+        dist = 11.4 * portrait; height = 3.0 * (portrait > 1 ? 1.12 : 1); lookAhead = 2.2;
       } else if (room) {
         // en intérieur : cadrage un peu plus large et plus haut
         desiredYaw = this.yaw;

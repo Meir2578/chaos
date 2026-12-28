@@ -19,6 +19,10 @@ window.C = window.C || {};
     body.position.y = 0.62;
     g.add(body);
 
+    var shq = C.Render.shadowQuad(t.wid * 1.55, t.len * 1.15);
+    shq.position.y = 0.014;
+    g.add(shq);
+
     var cabin = C.box(t.wid * 0.9, t.h * 0.85, t.len * 0.46, 0x1b2430);
     cabin.position.set(0, 0.62 + t.h * 0.85, -t.len * 0.04);
     g.add(cabin);

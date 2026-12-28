@@ -51,6 +51,10 @@ window.C = window.C || {};
       armL: armL, armR: armR, legL: legL, legR: legR,
       hand: hand, weapons: weaponMeshes, torso: torso
     };
+    var shq = C.Render.shadowQuad(1.15, 1.15);
+    shq.position.y = 0.02;
+    g.add(shq);
+
     return g;
   }
 

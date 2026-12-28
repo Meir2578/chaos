@@ -237,6 +237,17 @@ window.C = window.C || {};
       this.sky.frustumCulled = false;
       this.sky.renderOrder = -10;
       scene.add(this.sky);
+      // ---------- tache d'ombre au sol (obscurite de contact) ----------
+      var scv = document.createElement('canvas');
+      scv.width = scv.height = 64;
+      var sg = scv.getContext('2d');
+      var grd = sg.createRadialGradient(32, 32, 1, 32, 32, 31);
+      grd.addColorStop(0, 'rgba(0,0,0,0.62)');
+      grd.addColorStop(0.5, 'rgba(0,0,0,0.30)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      sg.fillStyle = grd;
+      sg.fillRect(0, 0, 64, 64);
+      this.shadowTex = new THREE.CanvasTexture(scv);
       // lampadaires : quelques lumières ponctuelles autour du joueur, la nuit
       this.lampLights = [];
       for (var li = 0; li < 3; li++) {
@@ -362,6 +373,17 @@ window.C = window.C || {};
       if (this.wetLayer) this.wetLayer.visible = false;
       this.cubeCam.update(this.renderer, this.scene);
       if (this.wetLayer) this.wetLayer.visible = oldVis;
+    },
+
+    // tache d'ombre douce au sol, pour poser les objets (obscurite de contact)
+    shadowQuad: function (w, l) {
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({
+        map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.85
+      }));
+      m.rotation.x = -Math.PI / 2;
+      m.renderOrder = 3;
+      m.frustumCulled = false;
+      return m;
     },
 
     // ---------- couche mouillée réfléchissante ----------

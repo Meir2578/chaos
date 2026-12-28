@@ -26,7 +26,7 @@ window.C = window.C || {};
 
   var Peds = {
     MAX: MAX,
-    list: [], parts: {}, meshes: [], scene: null, city: null,
+    list: [], parts: {}, meshes: [], chars: [], animCap: 0, scene: null, city: null,
     alertT: 0, alertX: 0, alertZ: 0, screamCd: 0,
 
     init: function (scene, city) {
@@ -64,7 +64,35 @@ window.C = window.C || {};
 
     setMax: function (n) {
       // qualité basse : on cache les piétons en trop
-      this.active = Math.max(6, Math.min(MAX, n));
+      this.maxWanted = n;
+      this.active = this.animCap > 0 ? Math.max(2, Math.min(this.animCap, n)) : Math.max(6, Math.min(MAX, n));
+      if (this.animCap > 0) this.attachChars();
+    },
+
+    // nombre de pietons qui ont un vrai personnage anime (0 = silhouettes simples)
+    setAnimCap: function (n) {
+      this.animCap = Math.max(0, n | 0);
+      if (this.maxWanted !== undefined) this.setMax(this.maxWanted);
+      if (this.animCap > 0) this.attachChars();
+    },
+
+    attachChars: function () {
+      if (!C.Chars || !C.Chars.ready || !this.scene) return;
+      var n = Math.min(this.active || MAX, this.list.length);
+      for (var i = 0; i < n; i++) {
+        var p = this.list[i];
+        if (p.char) continue;
+        var c = C.Chars.make(C.Chars.ids[i % C.Chars.ids.length]);
+        if (!c) continue;
+        p.char = c;
+        c.root.position.set(p.x, 0, p.z);
+        c.root.rotation.y = p.h;
+        this.scene.add(c.root);
+        this.meshes.push(c.root);
+        this.chars.push(c);
+        for (var k in this.parts) this.parts[k].setMatrixAt(p.id, _zero);
+      }
+      for (var k2 in this.parts) this.parts[k2].instanceMatrix.needsUpdate = true;
     },
 
     makePed: function (id) {
@@ -205,6 +233,7 @@ window.C = window.C || {};
         this.writeMatrices(p);
       }
       for (var kk in this.parts) this.parts[kk].instanceMatrix.needsUpdate = true;
+      for (var ci = 0; ci < this.chars.length; ci++) this.chars[ci].mixer.update(dt);
       // respawn lointain
       for (var j = 0; j < this.list.length; j++) {
         var q = this.list[j];
@@ -275,12 +304,38 @@ window.C = window.C || {};
     },
 
     hide: function (p) {
+      if (p.char) { p.char.root.visible = false; return; }
       for (var k in this.parts) this.parts[k].setMatrixAt(p.id, _zero);
       if (this.shadow) this.shadow.setMatrixAt(p.id, _zero);
       for (var k2 in this.parts) this.parts[k2].instanceMatrix.needsUpdate = true;
     },
 
+    syncChar: function (p) {
+      var c = p.char;
+      var r = c.root;
+      r.visible = true;
+      r.position.set(p.x, 0, p.z);
+      r.rotation.set(0, p.h, 0);
+      if (p.dead) {
+        var f = Math.min(1, p.dead / 0.4);
+        r.rotation.x = -f * 1.35;
+        r.position.y = 0.16 * f;
+        C.Chars.play(c, 'idle', 0.2);
+        return;
+      }
+      if (p.state === 'panic') {
+        C.Chars.play(c, 'run', 0.14);
+        if (c.cur) c.cur.timeScale = 1.15;
+      } else if (p.state === 'walk') {
+        C.Chars.play(c, 'walk', 0.16);
+        if (c.cur) c.cur.timeScale = 0.85 + (p.speed || 1.4) * 0.16;
+      } else {
+        C.Chars.play(c, 'idle', 0.2);
+      }
+    },
+
     writeMatrices: function (p) {
+      if (p.char) { this.syncChar(p); return; }
       var ch = Math.cos(p.h), sh = Math.sin(p.h);
       var s = Math.sin(p.phase) * (p.state === 'panic' ? 1.6 : 0.85);
       var fall = p.dead ? Math.min(1, p.dead / 0.4) * (Math.PI / 2) : 0;

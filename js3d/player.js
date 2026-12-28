@@ -53,6 +53,7 @@ window.C = window.C || {};
     };
     var shq = C.Render.shadowQuad(1.15, 1.15);
     shq.position.y = 0.02;
+    shq.userData.isShadow = true;
     g.add(shq);
 
     return g;
@@ -62,7 +63,34 @@ window.C = window.C || {};
     x: 0, z: 0, y: 0, vy: 0, heading: 0,
     hp: 100, maxHp: 100, ammo: 24, shells: 0, rockets: 0, weapon: 'fist',
     onGround: true, phase: 0, speed: 0, alive: true,
-    mesh: null, punchT: 0, fireCd: 0, hurtT: 0,
+    mesh: null, char: null, punchT: 0, fireCd: 0, hurtT: 0,
+
+    attachChar: function () {
+      if (this.char || !C.Chars || !C.Chars.ready || !this.mesh) return;
+      var c = C.Chars.make('crowd_spectator_man_red_shirt_cap');
+      if (!c) return;
+      this.char = c;
+      var root = c.root;
+      var ud = this.mesh.userData;
+      // l'arme passe dans la main droite du personnage
+      if (ud.hand) {
+        var bone = C.Chars.handBone(root);
+        if (bone) {
+          ud.hand.parent.remove(ud.hand);
+          bone.add(ud.hand);
+          ud.hand.position.set(0, 0.02, 0.02);
+          ud.hand.rotation.set(Math.PI * 0.85, 0, 0);
+          ud.hand.scale.setScalar(0.6);
+        }
+      }
+      this.mesh.add(root);
+      // on cache les cubes
+      for (var i = 0; i < this.mesh.children.length; i++) {
+        var ch = this.mesh.children[i];
+        if (ch === root || ch.userData.isShadow) continue;
+        ch.visible = false;
+      }
+    },
 
     init: function (scene, spawn) {
       this.mesh = buildBody();
@@ -141,6 +169,14 @@ window.C = window.C || {};
         this.vy -= GRAV * dt;
         this.y += this.vy * dt;
         if (this.y <= 0) { this.y = 0; this.vy = 0; this.onGround = true; }
+      }
+
+      // personnages animes : animation du modele a la place des cubes
+      if (this.char) {
+        var ck = !this.onGround ? 'walk' : (this.speed > 5.5 ? 'run' : (this.speed > 0.35 ? 'walk' : 'idle'));
+        C.Chars.play(this.char, ck, 0.16);
+        if (this.char.cur) this.char.cur.timeScale = this.speed > 5.5 ? 1.0 : 0.85 + this.speed * 0.12;
+        this.char.mixer.update(dt);
       }
 
       // animation

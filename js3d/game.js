@@ -98,6 +98,13 @@ window.C = window.C || {};
       C.Shops.init(C.City);
       C.Interiors.init(this.scene, C.City);
       C.Peds.init(this.scene, C.City);
+      if (C.Chars && !C.Chars.loading) {
+        C.Chars.loading = true;
+        C.Chars.load(this.quality === 'high' ? 13 : 10, function () {
+          if (C.Peds) C.Peds.attachChars();
+          if (C.Player) C.Player.attachChar();
+        });
+      }
       C.Traffic.init(this.scene, C.City);
       C.Police.init(this.scene);
       C.Render.attachWetLayer(C.City.roadMesh);
@@ -133,7 +140,10 @@ window.C = window.C || {};
       C.Save.data.quality = this.quality;
       var low = this.quality === 'low';
       if (C.Render) C.Render.setTier(this.quality);
-      if (C.Peds) C.Peds.setMax(low ? 12 : (this.quality === 'high' ? 30 : 26));
+      if (C.Peds) {
+        C.Peds.setAnimCap(low ? 0 : (this.quality === 'high' ? 20 : 10));
+        C.Peds.setMax(low ? 12 : (this.quality === 'high' ? 30 : 26));
+      }
       if (C.Traffic) C.Traffic.setMax(low ? 7 : (this.quality === 'high' ? 14 : 12));
       if (this.scene && this.scene.fog) {
         this.scene.fog.near = low ? 90 : 150;

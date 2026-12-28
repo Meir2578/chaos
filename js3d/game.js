@@ -203,7 +203,7 @@ window.C = window.C || {};
       if (C.Render) C.Render.setTier(this.quality);
       this.setShadows();
       if (C.Peds) {
-        C.Peds.setAnimCap(low ? 8 : (this.quality === 'high' ? 20 : 10));
+        C.Peds.setAnimCap(low ? 16 : (this.quality === 'high' ? 20 : 10));
         C.Peds.setMax(low ? 16 : (this.quality === 'high' ? 30 : 26));
       }
       if (C.Traffic) C.Traffic.setMax(low ? 7 : (this.quality === 'high' ? 14 : 12));

@@ -143,14 +143,14 @@ window.C = window.C || {};
   };
 
   var Cam = {
-    yaw: 0, pitch: 0.17, dist: 6.2, camYaw: 0, curDist: 6.2,
+    yaw: 0, pitch: 0.21, dist: 5.9, camYaw: 0, curDist: 5.9,
     target: new THREE.Vector3(), look: new THREE.Vector3(),
     shakeT: 0, shakeAmt: 0,
 
     reset: function (yaw) {
       this.yaw = yaw || 0;
       this.camYaw = yaw || 0;
-      this.pitch = 0.17;
+      this.pitch = 0.21;
       this.curDist = this.dist;
     },
 
@@ -169,7 +169,7 @@ window.C = window.C || {};
         dist = 9.2; height = 2.6; lookAhead = 1.5;
       } else {
         desiredYaw = this.yaw;
-        dist = 6.2; height = 1.85; lookAhead = 1.35;
+        dist = 5.9; height = 2.25; lookAhead = 1.35;
       }
       // lissage de l'angle
       var diff = C.wrapAngle(desiredYaw - this.camYaw);

@@ -72,7 +72,7 @@ a{color:var(--accent2)}
 #speedo:after{content:" km/h";font-size:10px;color:var(--dim)}
 
 /* ---------- commerce ---------- */
-#shopScreen{background:radial-gradient(90% 80% at 50% 0%,#20304a 0%,#0a0c12 70%)}
+#shopScreen{background:rgba(7,9,14,.88);backdrop-filter:blur(3px)}
 .shop-wrap{width:100%;max-width:460px}
 .shop-wrap h2{margin:0 0 4px;font-size:24px;letter-spacing:.04em}
 #shopSub{margin:0 0 14px;color:var(--dim);font-size:13px}

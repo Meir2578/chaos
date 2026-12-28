@@ -194,8 +194,8 @@ window.C = window.C || {};
 
       // enseigne sur la façade (côté +Z, face à la route)
       var tex = C.signTexture(data.name, data.sign, data.fg, 640, 140);
-      var sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.86, 3.1), new THREE.MeshBasicMaterial({ map: tex }));
-      sign.position.set(bx, h - 1.6, bz + d / 2 + 0.06);
+      var sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.62, 2.4), new THREE.MeshBasicMaterial({ map: tex }));
+      sign.position.set(bx, h - 1.3, bz + d / 2 + 0.06);
       g.add(sign);
 
       // vitrine

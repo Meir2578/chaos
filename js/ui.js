@@ -16,6 +16,7 @@
         pause: document.getElementById('pauseScreen'),
         best: document.getElementById('bestScore'),
         pauseStats: document.getElementById('pauseStats'),
+        lifeStats: document.getElementById('lifeStats'),
         btnPlay: document.getElementById('btnPlay'),
         btnContinue: document.getElementById('btnContinue'),
         btnResume: document.getElementById('btnResume'),
@@ -64,6 +65,15 @@
       if (this.el.btnPause) this.el.btnPause.classList.toggle('hidden', show);
       if (this.el.touchUI) this.el.touchUI.classList.add('hidden');
       if (show) {
+        var st = C.Save.data.stats || {};
+        if (this.el.lifeStats) {
+          var parts = [];
+          if (st.carsDestroyed) parts.push(st.carsDestroyed + ' voitures');
+          if (st.pedsDown) parts.push(st.pedsDown + ' piétons');
+          if (st.explosions) parts.push(st.explosions + ' explosions');
+          if (st.playtime > 30) parts.push(U.fmtTime(st.playtime) + ' de chaos');
+          this.el.lifeStats.textContent = parts.length ? 'Total : ' + parts.join(' · ') : '';
+        }
         var has = C.Save.hasSave();
         if (this.el.btnContinue) this.el.btnContinue.classList.toggle('hidden', !has);
         if (this.el.btnPlay) this.el.btnPlay.textContent = has ? 'NOUVELLE PARTIE' : 'JOUER';

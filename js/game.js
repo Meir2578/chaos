@@ -5,6 +5,7 @@
 
   var Game = C.Game = {
     state: 'title',
+    time: 0,
     vw: 0, vh: 0, dpr: 1, zoom: 1,
     camera: { x: 0, y: 0 },
     score: 0, combo: 1, comboT: 0, heat: 0, heatT: 0,
@@ -84,6 +85,7 @@
       this.deathT = 0;
       this.deathAt = performance.now();
       this.totalChaosBase = C.Save.data.totalChaos || 0;
+      this.time = 0;
       this.state = 'playing';
       this.ui.showTitle(false);
       this.ui.showPause(false);
@@ -222,6 +224,7 @@
 
     update: function (dt) {
       var inp = this.input;
+      this.time += dt;
       inp.update();
 
       if (inp.pausePressed && (this.state === 'playing' || this.state === 'dead')) { this.setPaused(true); inp.endFrame(); return; }

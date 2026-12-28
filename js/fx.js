@@ -148,7 +148,7 @@
         f.tick -= dt;
         if (f.tick <= 0) {
           f.tick = 0.28;
-          this.burn(S, f.x, f.y, f.r);
+          this.burn(S, f.x, f.y, f.r, f.quiet);
           if (Math.random() < 0.5) this.smoke(f.x + U.rand(-8, 8), f.y - 4, 1, 8);
         }
         if (f.spread > 0) {
@@ -165,8 +165,9 @@
       if (this.flash < 0.01) this.flash = 0;
     },
 
-    burn: function (S, x, y, r) {
+    burn: function (S, x, y, r, quiet) {
       var i, d;
+      var now = S.time || 0;
       for (i = 0; i < S.peds.length; i++) {
         var pd = S.peds[i];
         if (pd.dead) continue;
@@ -177,7 +178,11 @@
         var c = S.cars[i];
         if (c.dead) continue;
         d = U.dist(x, y, c.x, c.y);
-        if (d < r + 26) { C.Cars.damage(S, c, 8, 'fire'); }
+        if (d < r + 26) {
+          if (now - (c.fireCd || 0) < 0.42) continue;
+          c.fireCd = now;
+          C.Cars.damage(S, c, 11, 'fire');
+        }
       }
       if (S.player && !S.player.dead && !S.player.inCar) {
         d = U.dist(x, y, S.player.x, S.player.y);
@@ -187,7 +192,11 @@
       for (i = 0; i < list.length; i++) {
         var p = list[i];
         if (p.dead) continue;
-        if (U.dist(x, y, p.x, p.y) < r + p.r) C.Damage.prop(S, p, 16, f.quiet ? 'ai' : 'fire');
+        if (U.dist(x, y, p.x, p.y) < r + p.r) {
+          if (now - (p.fireCd || 0) < 0.5) continue;
+          p.fireCd = now;
+          C.Damage.prop(S, p, 16, quiet ? 'ai' : 'fire');
+        }
       }
     },
 
@@ -196,12 +205,12 @@
       for (var i = 0; i < list.length; i++) {
         var p = list[i];
         if (p.dead || p.type === 'barrel' || p.type === 'fountain' || p.type === 'lamp') continue;
-        if (U.dist(f.x, f.y, p.x, p.y) < 46 && this.fires.length < 40) {
+        if (U.dist(f.x, f.y, p.x, p.y) < 46 && this.fires.length < 26) {
           if (Math.random() < 0.3) { C.Damage.prop(S, p, 30, f.quiet ? 'ai' : 'fire'); }
         }
       }
       var near = C.Cars.nearest(S, f.x, f.y, 50);
-      if (near && !near.dead) C.Cars.damage(S, near, 6, 'fire');
+      if (near && !near.dead && (S.time || 0) - (near.fireCd || 0) > 0.6) { near.fireCd = S.time || 0; C.Cars.damage(S, near, 6, 'fire'); }
     },
 
     explode: function (S, x, y, opts) {

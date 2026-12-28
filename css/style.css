@@ -87,6 +87,13 @@ html, body {
 }
 .best { margin: 16px 0 0; font-size: 13px; color: #8d97a8; letter-spacing: .08em; }
 .best span { color: #ffb347; font-weight: 700; }
+.lifestats {
+  margin: 8px 0 0;
+  font-size: 12px;
+  letter-spacing: .04em;
+  color: #6f7a8b;
+  min-height: 16px;
+}
 .help {
   margin: 22px auto 0;
   display: flex; gap: 18px; flex-wrap: wrap;

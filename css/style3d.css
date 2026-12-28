@@ -138,9 +138,10 @@ a{color:var(--accent2)}
   letter-spacing:.14em;color:rgba(255,255,255,.55);font-weight:800}
 
 /* HUD sur téléphone : les barres ne passent pas sous le joystick */
-body.is-touch #bars{top:calc(44px + env(safe-area-inset-top));left:12px;bottom:auto}
-body.is-touch #missionPanel{top:calc(92px + env(safe-area-inset-top))}
-body.is-touch #toast{top:calc(190px + env(safe-area-inset-top))}
+body.is-touch #bars{top:calc(46px + env(safe-area-inset-top));left:12px;bottom:auto;max-width:58vw}
+body.is-touch #healthBar{width:132px}
+body.is-touch #missionPanel{top:calc(104px + env(safe-area-inset-top));max-width:min(300px,64vw)}
+body.is-touch #toast{top:calc(216px + env(safe-area-inset-top))}
 
 @media (max-width:520px){
   .help{grid-template-columns:1fr;gap:8px}

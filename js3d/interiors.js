@@ -118,7 +118,7 @@ window.C = window.C || {};
         var px, pz, py;
         if (i < 3) {
           // sur le comptoir, alignés devant le joueur
-          px = bx - 2.4 + (i - 1) * 2.6;
+          px = bx - 2.4 + (i - 1) * 2.9;
           pz = counterZ + 0.1;
           py = floorY + 1.24 + sh.h / 2;
         } else {
@@ -130,14 +130,11 @@ window.C = window.C || {};
         mesh.rotation.y = 0.3;
         g.add(mesh);
 
-        // étiquette de prix flottante
-        var label = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.5, 0.42),
-          new THREE.MeshBasicMaterial({ map: C.signTexture(it.name + ' · ' + it.price + ' $', '#101820', '#ffd34d', 512, 140), transparent: true })
-        );
-        label.position.set(px, py + 0.8, pz);
-        g.add(label);
-        mesh.userData.label = label;
+        // petit socle lumineux sous l'article (repère visuel, le prix est dans le bandeau)
+        var pad = C.box(sh.w + 0.14, 0.04, sh.d + 0.14, 0xffd34d);
+        pad.position.set(px, py - sh.h / 2 - 0.02, pz);
+        g.add(pad);
+        var label = null;
 
         this.items.push({
           shop: shop, def: it, mesh: mesh, label: label,
@@ -209,10 +206,16 @@ window.C = window.C || {};
         var d2 = C.dist2(px, pz, shop.x, shop.z);
         shop.group.visible = d2 < 80 * 80;
       }
-      // les étiquettes font face à la caméra
+      // l'article le plus proche est mis en avant (il grossit un peu)
+      var best = null, bd = 2.8 * 2.8;
       for (var i = 0; i < this.items.length; i++) {
-        var l = this.items[i].label;
-        if (l && l.parent && l.parent.visible) l.lookAt(cp.x, l.position.y, cp.z);
+        var dd = C.dist2(px, pz, this.items[i].x, this.items[i].z);
+        if (dd < bd) { bd = dd; best = this.items[i]; }
+      }
+      for (var j = 0; j < this.items.length; j++) {
+        var it = this.items[j];
+        var k = (it === best) ? 1.25 : 1;
+        it.mesh.scale.setScalar(k);
       }
     }
   };

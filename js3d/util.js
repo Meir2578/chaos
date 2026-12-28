@@ -83,7 +83,13 @@ window.C = window.C || {};
     g.fillStyle = bg || '#111418';
     g.fillRect(0, 0, cv.width, cv.height);
     g.fillStyle = fg || '#ffd34d';
-    g.font = 'bold ' + Math.floor(cv.height * 0.52) + 'px Arial Black, Arial, sans-serif';
+    var size = Math.floor(cv.height * 0.52);
+    var pad = cv.width * 0.06;
+    g.font = 'bold ' + size + 'px Arial Black, Arial, sans-serif';
+    while (size > 10 && g.measureText(text).width > cv.width - pad * 2) {
+      size -= 2;
+      g.font = 'bold ' + size + 'px Arial Black, Arial, sans-serif';
+    }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, cv.width / 2, cv.height / 2 + cv.height * 0.03);
     var tex = new THREE.CanvasTexture(cv);

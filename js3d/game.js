@@ -569,7 +569,7 @@ window.C = window.C || {};
         C.UI.action({ label: 'CONDUIRE', on: true });
         return;
       }
-      var shop = C.Shops.nearest(C.Player.x, C.Player.z);
+      var shop = C.City.roomAt(C.Player.x, C.Player.z) ? null : C.Shops.nearest(C.Player.x, C.Player.z);
       if (shop) {
         this.nearShopDoor = shop;
         C.UI.prompt('Entre dans ' + shop.name + ' · achats au comptoir');

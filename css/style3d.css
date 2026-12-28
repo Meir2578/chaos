@@ -203,3 +203,12 @@ body.sniper-aim::after {
   background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.42) 78%, rgba(0,0,0,0.72) 100%);
   transition: opacity 0.12s linear;
 }
+
+/* ecran de mort */
+.screen.death{background:radial-gradient(circle at 50% 45%, rgba(120,10,10,.55), rgba(8,6,8,.92) 70%);z-index:40}
+.death .title-wrap{text-align:center}
+.death-title{color:#ff4d4d;letter-spacing:.16em}
+.death-reason{margin:14px 0 6px;font-size:17px;color:#ffd9d9;text-transform:none}
+.death-count{margin:0;font-size:15px;color:#cbb}
+.death-count b{color:#fff}
+body.is-dead #touchUI,body.is-dead #pedals{opacity:.25;pointer-events:none}

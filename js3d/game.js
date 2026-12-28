@@ -667,6 +667,8 @@ window.C = window.C || {};
       if (this.saveT > 8) { this.saveT = 0; this.saveNow(false); }
       if (this.dead) {
         this.deadT -= dt;
+        var cd = document.getElementById('deathCount');
+        if (cd) cd.textContent = String(Math.max(0, Math.ceil(this.deadT)));
         if (this.deadT <= 0) this.respawn();
       }
     },
@@ -702,12 +704,12 @@ window.C = window.C || {};
       this.addChaos(10);
       C.Peds.panicAt(car.x, car.z, 45);
       if (car === this.car) {
-        this.car = null;
-        C.Player.mesh.visible = true;
-        C.Player.x = car.x + C.rand(-2, 2); C.Player.z = car.z + C.rand(-2, 2);
-        C.Player.hurt(25);
-        C.UI.speedo(null);
+        this.exitCar();                       // sort proprement : UI de conduite nettoyée
+        C.Player.x = car.x + C.rand(-2.4, 2.4);
+        C.Player.z = car.z + C.rand(-2.4, 2.4);
         C.UI.toast('Ta voiture a explosé', 2000);
+        C.Player.deathReason = 'Ta voiture a explose';
+        C.Player.hurt(60);
       }
     },
 
@@ -716,25 +718,61 @@ window.C = window.C || {};
       this.addScore(60);
     },
 
-    onPlayerDown: function () {
+    onPlayerDown: function (reason) {
+      if (this.dead) return;
       this.dead = true;
-      this.deadT = 2.6;
-      C.UI.toast('Tu es tombé. Retour au point de départ...', 2600);
+      this.deathReason = reason || 'Tu es tombe';
+      this.deadT = 4.5;
       if (this.car) this.exitCar();
+      // coupe toutes les entrees : le personnage ne repond plus
+      C.Input.fire = false; C.Input.firePressed = false;
+      C.Input.stick.active = false; C.Input.stick.x = 0; C.Input.stick.y = 0;
+      C.Input.gas = false; C.Input.rev = false; C.Input.wheelAngle = 0;
+      C.Input.keys = {};
+      C.Input.look.dx = 0; C.Input.look.dy = 0;
+      document.body.classList.remove('driving');
+      C.UI.speedo(null); C.UI.action(null); C.UI.prompt(null);
+      if (C.Shops && C.Shops.isOpen && C.Shops.isOpen() && C.Shops.close) C.Shops.close();
+      if (C.Missions && C.Missions.fail) C.Missions.fail('tu es mort');
+      if (C.Police && C.Police.clear) C.Police.clear();
+      this.showDeath(true);
       this.audio.tone(140, 0.6, 'sawtooth', 0.09, 40);
+    },
+
+    showDeath: function (on) {
+      var el = document.getElementById('deathScreen');
+      if (!el) return;
+      el.classList.toggle('hidden', !on);
+      document.body.classList.toggle('is-dead', !!on);
+      var r = document.getElementById('deathReason');
+      if (r) r.textContent = this.deathReason || '';
+      var c = document.getElementById('deathCount');
+      if (c) c.textContent = String(Math.max(0, Math.ceil(this.deadT)));
     },
 
     respawn: function () {
       this.dead = false;
+      this.showDeath(false);
       C.Player.alive = true;
-      C.Player.hp = 60;
+      C.Player.hp = C.Player.maxHp;
       C.Player.y = 0; C.Player.vy = 0; C.Player.onGround = true;
-      C.Player.x = C.City.roadCenter(0); C.Player.z = 6;
+      var h = C.City && C.City.hospital;
+      if (h) {
+        C.Player.x = h.x; C.Player.z = h.z + 1.5;
+        C.Player.heading = Math.PI;
+      } else {
+        C.Player.x = C.City.roadCenter(0); C.Player.z = 6;
+        C.Player.heading = 0;
+      }
+      C.Player.speed = 0;
       C.Player.mesh.visible = true;
+      C.Player.fireCd = 0;
+      C.Input.fire = false; C.Input.stick.active = false; C.Input.stick.x = 0; C.Input.stick.y = 0;
       C.Police.clear();
       this.addMoney(-Math.round((C.Save.data.money || 0) * 0.1));
-      C.Cam.reset(0);
+      C.Cam.reset(C.Player.heading + Math.PI);
       C.UI.refresh();
+      C.UI.toast('Tu te reveilles devant l\'hopital', 2200);
       this.saveNow(false);
     },
 

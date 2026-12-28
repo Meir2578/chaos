@@ -84,6 +84,7 @@ window.C = window.C || {};
 
       // ---- blocs : trottoir, terrain, bâtiments ----
       var shopBlocks = { '2,5': 'shop', '5,2': 'resto', '6,5': 'garage' };
+      var hospitalBlocks = { '3,6': 1 };
       var parkBlocks = { '0,0': 1, '7,7': 1, '3,3': 1, '6,1': 1, '1,6': 1 };
       var plazaBlocks = { '4,4': 1 };
       var buildingItems = [], roofItems = [], lampItems = [], lampHeadItems = [], treeItems = [], trunkItems = [];
@@ -141,6 +142,12 @@ window.C = window.C || {};
               var bench = C.box(3.4, 0.5, 1.1, 0x7a5c3a);
               bench.position.set(bx, 0.55, bz); bench.rotation.y = -ang; g.add(bench);
             }
+            continue;
+          }
+
+          if (hospitalBlocks[key]) {
+            var hosp = this.makeShop(g, cx, cz, 'hospital', rng);
+            this.hospital = { x: hosp.door.x, z: hosp.door.z };
             continue;
           }
 
@@ -228,9 +235,11 @@ window.C = window.C || {};
         ? { name: 'RESTO DU COIN', sign: '#8a2f1c', fg: '#ffe9b0', color: C.PALETTE.restaurantWall, tag: 'resto' }
         : kind === 'garage'
           ? { name: 'GARAGE CHAOS', sign: '#20303f', fg: '#7fe0ff', color: 0x8fa6b8, tag: 'garage' }
-          : { name: 'SUPERETTE', sign: '#1c3d2a', fg: '#b8ffcf', color: C.PALETTE.shopWall, tag: 'shop' };
+          : kind === 'hospital'
+            ? { name: 'HOPITAL', sign: '#7a1220', fg: '#ffffff', color: 0xe4e7ec, tag: 'hospital' }
+            : { name: 'SUPERETTE', sign: '#1c3d2a', fg: '#b8ffcf', color: C.PALETTE.shopWall, tag: 'shop' };
 
-      var w = 22, d = 16, h = kind === 'garage' ? 6.5 : 7.5;
+      var w = 22, d = 16, h = kind === 'garage' ? 6.5 : (kind === 'hospital' ? 10 : 7.5);
       var bx = cx, bz = cz + 4;
       var t = 0.5;                       // épaisseur des murs
       var doorW = 3.8;
@@ -278,6 +287,16 @@ window.C = window.C || {};
       var sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.62, 2.4), new THREE.MeshBasicMaterial({ map: tex }));
       sign.position.set(bx, h - 1.3, frontZ + 0.3);
       g.add(sign);
+
+      if (kind === 'hospital') {
+        var crossMat = C.mat(0xd22a2a);
+        var crossV = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.2, 0.3), crossMat);
+        crossV.position.set(bx, h - 4.4, frontZ + 0.35);
+        g.add(crossV);
+        var crossH = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, 0.3), crossMat);
+        crossH.position.set(bx, h - 4.4, frontZ + 0.35);
+        g.add(crossH);
+      }
 
       // vitrines de part et d'autre de la porte
       var glassMat = new THREE.MeshBasicMaterial({ color: 0x2a3f4d, transparent: true, opacity: 0.55 });

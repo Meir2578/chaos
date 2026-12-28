@@ -56,6 +56,7 @@ window.C = window.C || {};
             var to = new THREE.Vector3(P.x, 1.2, P.z);
             C.FX.tracer(from, to, 0xffe08a);
             C.FX.burst(to, 0xff5a3a, 4, 0.3, 3, 0.6, 0.3);
+            C.Player.deathReason = 'La police t\'a descendu';
             C.Player.hurt(5 + this.stars);
             if (C.Game) C.Game.shake(0.25);
           }

@@ -111,7 +111,7 @@ window.C = window.C || {};
       if (!this.alive) return;
       this.hp = Math.max(0, this.hp - n);
       this.hurtT = 0.35;
-      if (this.hp <= 0) { this.alive = false; if (C.Game) C.Game.onPlayerDown(); }
+      if (this.hp <= 0) { this.alive = false; if (C.Game) C.Game.onPlayerDown(this.deathReason || 'Tu es tombe'); }
     },
 
     heal: function (n) { this.hp = Math.min(this.maxHp, this.hp + n); },

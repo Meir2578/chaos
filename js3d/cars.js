@@ -52,26 +52,78 @@ window.C = window.C || {};
 
   function carGeometry(t, type) {
     var h = t.h, wid = t.wid, len = t.len;
-    var bodyH = h * 0.64;
+    var bodyH = h * (type === 'sport' ? 0.52 : (type === 'van' ? 0.74 : 0.64));
     var parts = [];
+
+    // caisse : legerement resserree vers le haut, sinon ca reste un pave
     var chassis = new THREE.BoxGeometry(wid, bodyH, len);
+    taperTop(chassis, type === 'van' ? 0.99 : 0.95, 1);
     chassis.translate(0, FLOOR_Y + bodyH / 2, 0);
     parts.push(chassis);
+
     if (type === 'van') {
-      var cargo = new THREE.BoxGeometry(wid * 0.99, h * 0.92, len * 0.64);
-      cargo.translate(0, FLOOR_Y + bodyH + h * 0.40, -len * 0.15);
+      // camionnette : cabine basse devant, gros volume derriere, toit arrondi
+      var cargo = new THREE.BoxGeometry(wid * 0.99, h * 0.95, len * 0.68);
+      taperTop(cargo, 0.92, 0.97);
+      cargo.translate(0, FLOOR_Y + bodyH + h * 0.42, -len * 0.13);
       parts.push(cargo);
+      var cab = new THREE.BoxGeometry(wid * 0.96, h * 0.30, len * 0.22);
+      taperTop(cab, 0.88, 0.80);
+      cab.translate(0, FLOOR_Y + bodyH + h * 0.12, len * 0.34);
+      parts.push(cab);
+      // bas de caisse plus haut devant (marchepied)
+      var sill = new THREE.BoxGeometry(wid * 1.02, 0.14, len * 0.86);
+      sill.translate(0, FLOOR_Y + 0.05, -len * 0.02);
+      parts.push(sill);
+      // bandeau de vitres laterales du volume (sombre, des deux cotes)
+      for (var vside = -1; vside <= 1; vside += 2) {
+        var swin = new THREE.BoxGeometry(0.04, h * 0.20, len * 0.30);
+        swin.translate(vside * wid * 0.495, FLOOR_Y + bodyH + h * 0.52, -len * 0.02);
+        parts.push(swin);
+      }
+      // nervure de porte arriere, pour ne pas avoir un cube nu
+      var doorGap = new THREE.BoxGeometry(0.05, h * 0.80, 0.03);
+      doorGap.translate(0, FLOOR_Y + bodyH + h * 0.30, -len * 0.47);
+      parts.push(doorGap);
+    } else if (type === 'sport') {
+      // sportive : capot long et bas, poupe relevee, becquet
+      var hoodS = new THREE.BoxGeometry(wid * 0.96, h * 0.22, len * 0.42);
+      taperTop(hoodS, 0.94, 0.86);
+      hoodS.translate(0, FLOOR_Y + bodyH * 0.96, len * 0.27);
+      parts.push(hoodS);
+      var deck = new THREE.BoxGeometry(wid * 0.96, h * 0.26, len * 0.30);
+      taperTop(deck, 0.92, 0.88);
+      deck.translate(0, FLOOR_Y + bodyH * 1.0, -len * 0.33);
+      parts.push(deck);
+      var wing = new THREE.BoxGeometry(wid * 0.88, 0.05, 0.20);
+      wing.translate(0, FLOOR_Y + bodyH + h * 0.26, -len * 0.44);
+      parts.push(wing);
+      for (var sw = -1; sw <= 1; sw += 2) {
+        var sup = new THREE.BoxGeometry(0.05, h * 0.24, 0.10);
+        sup.translate(sw * wid * 0.30, FLOOR_Y + bodyH + h * 0.12, -len * 0.44);
+        parts.push(sup);
+      }
+      // bas de caisse (jupe)
+      var skirt = new THREE.BoxGeometry(wid * 1.01, 0.12, len * 0.72);
+      skirt.translate(0, FLOOR_Y + 0.02, 0);
+      parts.push(skirt);
     } else {
+      // berline / police : capot, malle, toit
       var hood = new THREE.BoxGeometry(wid * 0.97, h * 0.28, len * 0.32);
+      taperTop(hood, 0.95, 0.90);
       hood.translate(0, FLOOR_Y + bodyH * 0.94, len * 0.32);
       parts.push(hood);
       var trunk = new THREE.BoxGeometry(wid * 0.97, h * 0.32, len * 0.22);
+      taperTop(trunk, 0.95, 0.94);
       trunk.translate(0, FLOOR_Y + bodyH * 0.98, -len * 0.38);
       parts.push(trunk);
     }
+
     var roof = new THREE.BoxGeometry(wid * 0.80, h * 0.13, len * (type === 'van' ? 0.26 : 0.34));
-    roof.translate(0, FLOOR_Y + bodyH + h * 0.45, -len * 0.05);
+    taperTop(roof, 0.94, 0.92);
+    roof.translate(0, FLOOR_Y + bodyH + h * (type === 'van' ? 0.62 : 0.45), -len * 0.05);
     parts.push(roof);
+
     var fb = new THREE.BoxGeometry(wid * 1.01, 0.19, 0.22);
     fb.translate(0, FLOOR_Y + 0.14, len / 2 - 0.01);
     parts.push(fb);
@@ -83,21 +135,43 @@ window.C = window.C || {};
 
   function glassGeometry(t, type) {
     var h = t.h, wid = t.wid, len = t.len;
-    var bodyH = h * 0.64;
-    var gh = h * (type === 'van' ? 0.46 : 0.50);
-    var gl = len * (type === 'van' ? 0.30 : 0.44);
-    var g = new THREE.BoxGeometry(wid * 0.90, gh, gl);
-    taperTop(g, 0.88, 0.86);
-    g.translate(0, FLOOR_Y + bodyH + gh * 0.46, type === 'van' ? len * 0.24 : -len * 0.05);
+    var bodyH = h * (type === 'sport' ? 0.52 : (type === 'van' ? 0.74 : 0.64));
+    if (type === 'van') {
+      // pare-brise quasi vertical a l'avant + vitres laterales du volume
+      var w = new THREE.BoxGeometry(wid * 0.88, h * 0.34, len * 0.16);
+      taperTop(w, 0.94, 0.86);
+      w.translate(0, FLOOR_Y + bodyH + h * 0.22, len * 0.33);
+      return w;
+    }
+    var gh = h * (type === 'sport' ? 0.40 : 0.50);
+    var gl = len * (type === 'sport' ? 0.40 : 0.44);
+    var g = new THREE.BoxGeometry(wid * (type === 'sport' ? 0.86 : 0.90), gh, gl);
+    taperTop(g, type === 'sport' ? 0.80 : 0.88, type === 'sport' ? 0.74 : 0.86);
+    g.translate(0, FLOOR_Y + bodyH + gh * 0.46, type === 'sport' ? -len * 0.10 : -len * 0.05);
     return g;
   }
 
   var GLASS_MAT = null, HEAD_MAT = null, TAIL_MAT = null, WHEEL_MAT = null;
+  var GLASS_TINT = { sedan: 0x243040, sport: 0x121a24, van: 0x2e3d4c, police: 0x1c2836 };
+  var glassMats = {};
+
+  function glassMat(type) {
+    var key = GLASS_TINT[type] === undefined ? 'sedan' : type;
+    if (!glassMats[key]) {
+      glassMats[key] = new THREE.MeshStandardMaterial({
+        color: GLASS_TINT[key], roughness: type === 'van' ? 0.26 : 0.16, metalness: 0.45, envMapIntensity: 1.4
+      });
+    }
+    return glassMats[key];
+  }
+
+  // rayon de roue par type : la sportive chausse plus large et plus bas
+  var WHEEL_R = { sedan: 0.42, police: 0.42, sport: 0.45, van: 0.47 };
 
   function makeMesh(type, color, police) {
     var t = TYPES[type] || TYPES.sedan;
     if (!GLASS_MAT) {
-      GLASS_MAT = new THREE.MeshStandardMaterial({ color: 0x243040, roughness: 0.18, metalness: 0.45, envMapIntensity: 1.4 });
+      GLASS_MAT = glassMat('sedan');
       HEAD_MAT = new THREE.MeshBasicMaterial({ color: 0xfff6d0 });
       TAIL_MAT = new THREE.MeshBasicMaterial({ color: 0xc02a1e });
       WHEEL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.35 });
@@ -106,7 +180,7 @@ window.C = window.C || {};
     var body = new THREE.Mesh(carGeometry(t, type), C.Render.carMaterial(color));
     g.add(body);
 
-    var glass = new THREE.Mesh(glassGeometry(t, type), GLASS_MAT);
+    var glass = new THREE.Mesh(glassGeometry(t, type), glassMat(type));
     g.add(glass);
 
     var shq = C.Render.shadowQuad(t.wid * 1.55, t.len * 1.15);
@@ -114,8 +188,9 @@ window.C = window.C || {};
     g.add(shq);
 
     // roue : pneu sombre + jante plus claire, une seule maille (couleurs par sommet)
-    var tyre = new THREE.CylinderGeometry(0.42, 0.42, 0.30, 12);
-    var hubc = new THREE.CylinderGeometry(0.21, 0.21, 0.32, 8);
+    var wr = WHEEL_R[type] || 0.42, ww = type === 'van' ? 0.34 : 0.30;
+    var tyre = new THREE.CylinderGeometry(wr, wr, ww, 12);
+    var hubc = new THREE.CylinderGeometry(wr * 0.5, wr * 0.5, ww + 0.02, 8);
     var nTyre = tyre.attributes.position.count, nHub = hubc.attributes.position.count;
     var wheelGeo = mergeGeos([tyre, hubc]);
     var wcols = [];
@@ -128,7 +203,7 @@ window.C = window.C || {};
       for (var j = 0; j < 2; j++) {
         var w = new THREE.Mesh(wheelGeo, WHEEL_MAT);
         w.rotation.z = Math.PI / 2;
-        w.position.set((j === 0 ? -1 : 1) * (t.wid / 2 - 0.03), 0.42, zs[i]);
+        w.position.set((j === 0 ? -1 : 1) * (t.wid / 2 - 0.03), wr, zs[i]);
         g.add(w);
         wheels.push(w);
       }
@@ -136,13 +211,15 @@ window.C = window.C || {};
 
     // phares / feux : une seule maille par paire
     var heads = [], tails = [];
-    var hy = FLOOR_Y + t.h * 0.64 * 0.62;
+    var bodyH = t.h * (type === 'sport' ? 0.52 : (type === 'van' ? 0.74 : 0.64));
+    var hy = FLOOR_Y + bodyH * 0.62;
+    var hx = Math.max(0.36, t.wid / 2 - 0.42);
     for (var s = -1; s <= 1; s += 2) {
       var hl = new THREE.BoxGeometry(0.46, 0.20, 0.10);
-      hl.translate(s * (t.wid / 2 - 0.45), hy, t.len / 2 + 0.01);
+      hl.translate(s * hx, hy, t.len / 2 + 0.01);
       heads.push(hl);
       var tl = new THREE.BoxGeometry(0.44, 0.18, 0.10);
-      tl.translate(s * (t.wid / 2 - 0.45), hy, -t.len / 2 - 0.01);
+      tl.translate(s * hx, hy, -t.len / 2 - 0.01);
       tails.push(tl);
     }
     g.add(new THREE.Mesh(mergeGeos(heads), HEAD_MAT));

@@ -354,6 +354,7 @@ window.C = window.C || {};
       }
 
       C.Traffic.update(dt);
+      C.Cars.resolve(dt);
       C.Peds.update(dt);
 
       C.Cam.update(dt, this.camera, {
@@ -442,7 +443,8 @@ window.C = window.C || {};
       c.driver = false;
       var side = new THREE.Vector3(Math.cos(c.heading), 0, -Math.sin(c.heading));
       var px = c.x + side.x * 2.6, pz = c.z + side.z * 2.6;
-      if (C.City.blocked(px, pz, 0.5)) { px = c.x - side.x * 2.6; pz = c.z - side.z * 2.6; }
+      if (C.City.blocked(px, pz, 0.5) || C.Cars.solidAt(px, pz, 0.6, c)) { px = c.x - side.x * 2.6; pz = c.z - side.z * 2.6; }
+      if (C.City.blocked(px, pz, 0.5) || C.Cars.solidAt(px, pz, 0.6, c)) { px = c.x - side.x * 3.6; pz = c.z - side.z * 3.6; }
       C.Player.x = px; C.Player.z = pz; C.Player.y = 0; C.Player.onGround = true;
       C.Player.heading = c.heading;
       C.Player.mesh.visible = true;

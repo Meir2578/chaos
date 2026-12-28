@@ -180,6 +180,90 @@ window.C = window.C || {};
       C.dispose(car.mesh);
     },
 
+    // rayon de collision d'une voiture
+    radius: function (car) {
+      var s = car.spec || { wid: 1.9, len: 4.4 };
+      return Math.max(s.wid, s.len * 0.5) * 0.82;
+    },
+
+    // une voiture occupe-t-elle ce point ? (joueur a pied, sortie de vehicule)
+    solidAt: function (x, z, r, skip) {
+      for (var i = 0; i < this.list.length; i++) {
+        var c = this.list[i];
+        if (c === skip) continue;
+        var rr = this.radius(c) * 0.82 + r;
+        if (C.dist2(x, z, c.x, c.z) < rr * rr) return c;
+      }
+      return null;
+    },
+
+    // collisions voiture <-> voiture : separation, poussee, degats
+    resolve: function (dt) {
+      var L = this.list, i, j;
+      var playerCar = C.Game ? C.Game.car : null;
+      for (i = 0; i < L.length; i++) {
+        var a = L[i];
+        if (a.impactCd > 0) a.impactCd -= dt;
+        if (a.wallCd > 0) a.wallCd -= dt;
+        for (j = i + 1; j < L.length; j++) {
+          var b = L[j];
+          var ra = this.radius(a) + this.radius(b);
+          var dx = b.x - a.x, dz = b.z - a.z;
+          var d2 = dx * dx + dz * dz;
+          if (d2 > ra * ra) continue;
+          var d = Math.sqrt(d2) || 0.01;
+          var nx = dx / d, nz = dz / d;
+          var ov = ra - d;
+          // masse : le van pousse plus fort qu'une sportive
+          var ma = a.spec.hp + 40, mb = b.spec.hp + 40;
+          var wa = mb / (ma + mb), wb = ma / (ma + mb);
+          if (!a.wrecked) { a.x -= nx * ov * wa; a.z -= nz * ov * wa; }
+          if (!b.wrecked) { b.x += nx * ov * wb; b.z += nz * ov * wb; }
+
+          var other = null, pushDir = 1, impact = 0, mover = null;
+          if (a === playerCar) { mover = a; other = b; pushDir = 1; impact = Math.abs(a.speed || 0); }
+          else if (b === playerCar) { mover = b; other = a; pushDir = -1; impact = Math.abs(b.speed || 0); }
+          else {
+            impact = Math.abs((a.speed || 0) - (b.speed || 0)) * 0.5;
+            other = (Math.abs(a.speed || 0) >= Math.abs(b.speed || 0)) ? b : a;
+            pushDir = (other === b) ? 1 : -1;
+          }
+
+          // la voiture percutee part en glisse (et sort de la circulation)
+          if (other && !other.wrecked) {
+            if (other.ai === 'traffic' && C.Traffic) {
+              C.Traffic.release(other);
+              other.ai = null;
+              other.cruise = 0;
+              other.speed = 0;
+            }
+            var push = Math.max(impact, 2.2);
+            other.kx = (other.kx || 0) + nx * pushDir * push * 0.55;
+            other.kz = (other.kz || 0) + nz * pushDir * push * 0.55;
+          }
+
+          // degats + effets, une fois par impact
+          if (impact > 3 && (a.impactCd || 0) <= 0 && (b.impactCd || 0) <= 0) {
+            a.impactCd = 0.45; b.impactCd = 0.45;
+            this.damage(a, impact * 0.55, true);
+            this.damage(b, impact * 0.55, true);
+            var mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+            C.FX.burst(new THREE.Vector3(mx, 0.9, mz), 0xffd27a, 7, 0.5, 5, 0.7, 0.4);
+            if (mover === playerCar && C.Game) {
+              C.Game.shake(Math.min(0.5, impact * 0.014));
+              this.audioBump(impact);
+            }
+            if (mover) mover.speed *= 0.35;
+          }
+        }
+      }
+    },
+
+    audioBump: function (impact) {
+      var a = C.Game && C.Game.audio;
+      if (a && a.on) { a.noise(0.22, Math.min(0.05, 0.015 + impact * 0.002), 260); a.tone(90, 0.18, 'square', 0.03, 60); }
+    },
+
     update: function (dt, controlled, input) {
       for (var i = 0; i < this.list.length; i++) {
         var car = this.list[i];
@@ -249,6 +333,24 @@ window.C = window.C || {};
           }
           car.wheelSpin += car.speed * dt * 2.4;
           for (var w2 = 0; w2 < car.wheels.length; w2++) car.wheels[w2].rotation.x = car.wheelSpin;
+        } else if (car.kx || car.kz) {
+          // voiture percutee : elle glisse puis s'arrete
+          var kx = car.kx, kz = car.kz;
+          var ksp = Math.sqrt(kx * kx + kz * kz);
+          var mx2 = car.x + kx * dt, mz2 = car.z + kz * dt;
+          if (C.City.blocked(mx2, mz2, 1.7)) {
+            car.kx *= -0.32; car.kz *= -0.32;
+            if ((car.wallCd || 0) <= 0) { car.wallCd = 0.4; this.damage(car, ksp * 0.7, true); }
+            car.wallCd = (car.wallCd || 0) - dt;
+          } else {
+            car.x = mx2; car.z = mz2;
+          }
+          var damp = Math.max(0, 1 - 2.8 * dt);
+          car.kx *= damp; car.kz *= damp;
+          if (Math.abs(car.kx) < 0.15 && Math.abs(car.kz) < 0.15) { car.kx = 0; car.kz = 0; }
+          if (ksp > 0.6) car.heading = C.lerp(car.heading, Math.atan2(kx, kz), Math.min(1, dt * 3));
+          car.wheelSpin += ksp * dt * 1.6;
+          for (var wk = 0; wk < car.wheels.length; wk++) car.wheels[wk].rotation.x = car.wheelSpin;
         }
 
         car.mesh.position.set(car.x, 0.02, car.z);

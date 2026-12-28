@@ -214,6 +214,19 @@ window.C = window.C || {};
       g.add(instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 5), C.mat(0x2f343d), poleItems));
       g.add(instanced(C.unitBox(), C.mat(0x1d2129), lightBoxItems));
 
+      // ---- mobilier solide : on ne traverse plus poubelles, bornes, bancs, lampadaires ----
+      var fi;
+      for (fi = 0; fi < binItems.length; fi++) this.colliders.push(C.aabb(binItems[fi].x, binItems[fi].z, 0.42, 0.42));
+      for (fi = 0; fi < hydrantItems.length; fi++) this.colliders.push(C.aabb(hydrantItems[fi].x, hydrantItems[fi].z, 0.30, 0.30));
+      for (fi = 0; fi < benchItems.length; fi++) {
+        var bb = benchItems[fi];
+        var bhw = bb.ry ? 0.95 : 0.36, bhd = bb.ry ? 0.36 : 0.95;
+        this.colliders.push(C.aabb(bb.x, bb.z, bhw, bhd));
+      }
+      for (fi = 0; fi < lampItems.length; fi++) this.colliders.push(C.aabb(lampItems[fi].x, lampItems[fi].z, 0.34, 0.34));
+      for (fi = 0; fi < poleItems.length; fi++) this.colliders.push(C.aabb(poleItems[fi].x, poleItems[fi].z, 0.28, 0.28));
+      this.grid = null;
+
       // ---- panneaux publicitaires ----
       var ads = ['CHAOS COLA', 'PIZZA 24/7', 'AUTO MOTO', 'TACOS', 'NUIT BLANCHE', 'CASH & CARRY'];
       for (var a = 0; a < 6; a++) {
@@ -355,10 +368,41 @@ window.C = window.C || {};
       return null;
     },
 
+    // grille grossiere : evite de parcourir tous les colliders a chaque appel
+    GRID_CELL: 12,
+    grid: null, gridCount: -1,
+    buildGrid: function () {
+      var CS = this.GRID_CELL, c = this.colliders, g = {};
+      for (var i = 0; i < c.length; i++) {
+        var b = c[i];
+        var x0 = Math.floor(b.minX / CS), x1 = Math.floor(b.maxX / CS);
+        var z0 = Math.floor(b.minZ / CS), z1 = Math.floor(b.maxZ / CS);
+        for (var gx = x0; gx <= x1; gx++) {
+          for (var gz = z0; gz <= z1; gz++) {
+            var k = gx * 10007 + gz;
+            var arr = g[k];
+            if (!arr) { arr = g[k] = []; }
+            arr.push(b);
+          }
+        }
+      }
+      this.grid = g;
+      this.gridCount = c.length;
+    },
+
     // collision cercle -> ville
     blocked: function (x, z, r) {
-      var c = this.colliders;
-      for (var i = 0; i < c.length; i++) if (C.circleAabb(x, z, r, c[i])) return c[i];
+      if (!this.grid || this.gridCount !== this.colliders.length) this.buildGrid();
+      var CS = this.GRID_CELL, g = this.grid;
+      var x0 = Math.floor((x - r) / CS), x1 = Math.floor((x + r) / CS);
+      var z0 = Math.floor((z - r) / CS), z1 = Math.floor((z + r) / CS);
+      for (var gx = x0; gx <= x1; gx++) {
+        for (var gz = z0; gz <= z1; gz++) {
+          var arr = g[gx * 10007 + gz];
+          if (!arr) continue;
+          for (var i = 0; i < arr.length; i++) if (C.circleAabb(x, z, r, arr[i])) return arr[i];
+        }
+      }
       return null;
     },
 

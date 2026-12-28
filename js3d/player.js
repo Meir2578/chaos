@@ -164,12 +164,13 @@ window.C = window.C || {};
       this.look.dx = 0; this.look.dy = 0;
 
       var desiredYaw, dist, height, lookAhead;
+      var portrait = (camera.aspect || 1.6) < 1 ? 1.26 : 1;
       if (opts.mode === 'car') {
         desiredYaw = opts.heading + Math.PI + this.yaw;
-        dist = 9.2; height = 2.6; lookAhead = 1.5;
+        dist = 9.2 * portrait; height = 2.6 * (portrait > 1 ? 1.1 : 1); lookAhead = 1.5;
       } else {
         desiredYaw = this.yaw;
-        dist = 5.9; height = 2.25; lookAhead = 1.35;
+        dist = 5.9 * portrait; height = 2.25 * (portrait > 1 ? 1.1 : 1); lookAhead = 1.35;
       }
       // lissage de l'angle
       var diff = C.wrapAngle(desiredYaw - this.camYaw);

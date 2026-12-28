@@ -161,7 +161,9 @@ window.C = window.C || {};
           : new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), C.mat(0xa8763f));
         mesh.position.set(x, barrel ? 0.75 : 0.6, z);
         this.scene.add(mesh);
-        this.hittables.push({ mesh: mesh, hp: 30, kind: 'crate', radius: 1.1, mission: true });
+        var entry = { mesh: mesh, hp: 30, kind: 'crate', radius: 1.1, mission: true };
+        mesh.userData.hitRef = entry;
+        this.hittables.push(entry);
       }
     },
 
@@ -176,7 +178,9 @@ window.C = window.C || {};
       g.position.set(spot.x, 0, spot.z);
       this.scene.add(g);
       var npc = { mesh: g, hp: 45, home: spot, wander: Math.random() * 6, speed: 2.6, kind: 'npc' };
-      this.hittables.push({ mesh: g, hp: 45, kind: 'npc', radius: 1.0, npc: npc, mission: true });
+      var entry = { mesh: g, hp: 45, kind: 'npc', radius: 1.0, npc: npc, mission: true };
+      g.userData.hitRef = entry;
+      this.hittables.push(entry);
       return npc;
     },
 

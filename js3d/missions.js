@@ -16,11 +16,11 @@ window.C = window.C || {};
     init: function (scene, city) {
       this.scene = scene; this.city = city;
       var g = new THREE.Group();
-      var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 26, 10, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 24, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
       beam.position.y = 13;
       g.add(beam);
-      var ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.16, 6, 24),
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.12, 6, 20),
         new THREE.MeshBasicMaterial({ color: 0xffd34d }));
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.3;
@@ -63,7 +63,10 @@ window.C = window.C || {};
         m.reward = 320 + level * 60;
         m.data.car = car; m.data.drop = drop;
         m.objectiveText = function () { return 'Conduis la voiture marquée jusqu\'au point de livraison.'; };
-        m.target = function (self) { return self.data.car.wrecked ? self.data.drop : { x: self.data.car.x, z: self.data.car.z }; };
+        m.target = function (self) {
+          if (C.Game && C.Game.car === self.data.car) return self.data.drop;
+          return self.data.car.wrecked ? self.data.drop : { x: self.data.car.x, z: self.data.car.z };
+        };
       } else if (kind === 'rush') {
         var p = this.farPoint(C.Player.x, C.Player.z, 110);
         m.label = 'CONTRE LA MONTRE';
@@ -189,7 +192,9 @@ window.C = window.C || {};
       var t = this.cur.target(this.cur);
       if (!t) { this.beam.visible = false; return; }
       this.mark.x = t.x; this.mark.z = t.z;
-      this.beam.visible = true;
+      var px = C.Game && C.Game.car ? C.Game.car.x : C.Player.x;
+      var pz = C.Game && C.Game.car ? C.Game.car.z : C.Player.z;
+      this.beam.visible = C.dist(px, pz, t.x, t.z) > 7;
       this.beam.position.set(t.x, 0, t.z);
       this.ring.rotation.z += 0.02;
     },

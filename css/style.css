@@ -132,14 +132,14 @@ html, body {
   transition: transform .04s linear;
 }
 #touchBtns {
-  position: absolute; right: 18px; bottom: 22px;
+  position: absolute; right: 16px; bottom: 22px;
   display: grid;
-  grid-template-columns: 76px 76px;
-  grid-template-rows: 76px 76px;
-  gap: 10px;
+  grid-template-columns: 92px 92px;
+  grid-template-rows: 92px 92px;
+  gap: 8px;
   pointer-events: auto;
-  align-items: end;
-  justify-items: end;
+  align-items: center;
+  justify-items: center;
 }
 .tbtn {
   appearance: none; border: 2px solid rgba(255,255,255,.22);
@@ -154,7 +154,7 @@ html, body {
   -webkit-backdrop-filter: blur(4px);
 }
 .tbtn.big {
-  width: 96px; height: 96px;
+  width: 92px; height: 92px;
   grid-column: 2; grid-row: 2;
   font-size: 15px;
   background: radial-gradient(circle at 40% 30%, rgba(255,120,80,.9), rgba(200,40,15,.85));
@@ -184,10 +184,11 @@ html, body {
 #btnMute.off { opacity: .9; color: #ff6a4d; }
 
 @media (max-width: 420px) {
-  #stickBase { width: 118px; height: 118px; left: 18px; bottom: 20px; }
+  #stickBase { width: 118px; height: 118px; left: 16px; bottom: 18px; }
   #stickKnob { width: 56px; height: 56px; margin: -28px 0 0 -28px; }
-  #touchBtns { grid-template-columns: 70px 70px; grid-template-rows: 70px 70px; right: 14px; bottom: 18px; }
-  .tbtn.big { width: 92px; height: 92px; }
+  #touchBtns { grid-template-columns: 88px 88px; grid-template-rows: 88px 88px; right: 12px; bottom: 16px; gap: 6px; }
+  .tbtn.big { width: 88px; height: 88px; }
+  .tbtn.mid { width: 62px; height: 62px; }
   .help { font-size: 11px; }
 }
 @media (max-height: 430px) and (orientation: landscape) {

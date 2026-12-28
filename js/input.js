@@ -5,7 +5,7 @@
   var Input = C.Input = {
     moveX: 0, moveY: 0,
     sprint: false,
-    fire: false, firePressed: false,
+    fire: false, firePressed: false, fireQueued: false,
     usePressed: false, switchPressed: false,
     pausePressed: false,
     aimWorld: null,
@@ -23,7 +23,7 @@
       window.addEventListener('keydown', function (e) {
         if (e.repeat) { self.keys[e.code] = true; return; }
         self.keys[e.code] = true;
-        if (e.code === 'Space') { self.fire = true; self.firePressed = true; e.preventDefault(); }
+        if (e.code === 'Space') { self.fire = true; self.firePressed = true; self.fireQueued = true; e.preventDefault(); }
         if (e.code === 'KeyE') self.usePressed = true;
         if (e.code === 'KeyQ' || e.code === 'Tab') { self.switchPressed = true; e.preventDefault(); }
         if (e.code === 'Digit1') self.wantWeapon = 0;
@@ -42,17 +42,20 @@
 
       // souris
       var canvas = document.getElementById('game');
-      canvas.addEventListener('mousemove', function (e) {
+      canvas.addEventListener('pointermove', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
         self.mouse.x = e.clientX; self.mouse.y = e.clientY;
         self.mouse.active = true;
         self.touch = false;
       });
-      canvas.addEventListener('mousedown', function (e) {
-        if (e.button === 0) { self.fire = true; self.firePressed = true; self.mouse.down = true; }
-        if (e.button === 2) { self.usePressed = true; }
+      canvas.addEventListener('pointerdown', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        if (e.button === 0) { self.fire = true; self.firePressed = true; self.fireQueued = true; self.mouse.down = true; }
+        if (e.button === 2) self.usePressed = true;
         self.mouse.active = true;
       });
-      window.addEventListener('mouseup', function (e) {
+      window.addEventListener('pointerup', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
         if (e.button === 0) { self.fire = false; self.mouse.down = false; }
       });
       canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -117,7 +120,7 @@
             e.preventDefault();
             b.classList.add('pressed');
             self.touch = true;
-            if (act === 'fire') { self.fire = true; self.firePressed = true; }
+            if (act === 'fire') { self.fire = true; self.firePressed = true; self.fireQueued = true; }
             if (act === 'use') self.usePressed = true;
             if (act === 'weapon') self.switchPressed = true;
           };
@@ -160,6 +163,7 @@
 
     endFrame: function () {
       this.firePressed = false;
+      this.fireQueued = false;
       this.usePressed = false;
       this.switchPressed = false;
       this.pausePressed = false;

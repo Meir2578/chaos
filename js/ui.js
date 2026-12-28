@@ -148,12 +148,13 @@
       var w = C.WEAPONS[S.player.weapon];
       var label = w.name;
       if (w.id === 'rocket') label += '  ' + S.player.ammo.rocket;
-      else if (w.id === 'pistol') label += '  ∞';
+      else if (w.id === 'pistol') label += '  \u221e';
       ctx.font = '800 12px system-ui, sans-serif';
       var tw = ctx.measureText(label).width;
-      var wx = vw / 2 - tw / 2 - 12;
-      var wy = vh - (small ? 26 : 30);
-      ctx.fillStyle = 'rgba(10,13,18,.55)';
+      var wx, wy;
+      if (small) { wx = pad - 4; wy = hy + 26; }
+      else { wx = vw / 2 - tw / 2 - 12; wy = vh - 30; }
+      ctx.fillStyle = 'rgba(10,13,18,.6)';
       C.roundRect(ctx, wx, wy - 15, tw + 24, 24, 8);
       ctx.fill();
       ctx.fillStyle = S.player.weapon === 2 ? '#ffb347' : '#dfe7f2';
@@ -165,7 +166,8 @@
         ctx.font = '800 15px system-ui, sans-serif';
         ctx.textAlign = 'right';
         ctx.fillStyle = sp > 34 ? '#ff8a5c' : '#cfd8e6';
-        ctx.fillText(Math.round(sp) + ' km/h', vw - pad, vh - (small ? 26 : 30));
+        var sy2 = small ? 176 : vh - 30;
+        ctx.fillText(Math.round(sp) + ' km/h', vw - pad, sy2);
         ctx.textAlign = 'left';
       }
 
@@ -236,7 +238,7 @@
     drawMinimap: function (ctx, S, vw, small) {
       var size = small ? 84 : 108;
       var pad = 10;
-      var x = vw - size - pad, y = pad + 34;
+      var x = vw - size - pad, y = pad + (small ? 48 : 34);
       var world = S.world;
       var sc = size / world.size;
       ctx.save();

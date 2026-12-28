@@ -163,9 +163,10 @@
         // arme verrouillée : on repasse au pistolet
         p.weapon = 1; w = WEAPONS[1];
       }
-      if (inp.fire && p.cd <= 0 && p.stun <= 0) {
+      var wantFire = inp.fire || inp.fireQueued;
+      if (wantFire && p.cd <= 0 && p.stun <= 0) {
         if (w.melee) {
-          if (inp.firePressed) Player.melee(S);
+          if (inp.firePressed || inp.fireQueued) Player.melee(S);
         } else if (w.bullet) {
           Player.shoot(S, w);
         } else if (w.rocket) {

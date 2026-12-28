@@ -71,7 +71,7 @@ window.C = window.C || {};
         var p = this.farPoint(C.Player.x, C.Player.z, 110);
         m.label = 'CONTRE LA MONTRE';
         m.title = 'Arriver à temps';
-        m.reward = 260 + level * 50;
+        m.reward = 280 + level * 50;
         m.timeLeft = 55 - Math.min(20, level * 5);
         m.data.drop = p;
         m.objectiveText = function () { return 'Atteins le point en ' + Math.ceil(m.timeLeft) + ' s. Cours ou vole une voiture.'; };
@@ -120,7 +120,7 @@ window.C = window.C || {};
         var shop = this.randomShop();
         m.label = 'BRAQUAGE';
         m.title = 'Braquer la boutique';
-        m.reward = 460 + level * 90;
+        m.reward = 380 + level * 70;
         m.data.shop = shop;
         m.data.escape = null;
         m.data.robbed = false;
@@ -136,7 +136,7 @@ window.C = window.C || {};
       } else if (kind === 'race') {
         m.label = 'COURSE';
         m.title = 'Course à pied';
-        m.reward = 300 + level * 60;
+        m.reward = 340 + level * 60;
         m.timeLeft = 80;
         m.data.points = [];
         var last = { x: C.Player.x, z: C.Player.z };
@@ -154,7 +154,7 @@ window.C = window.C || {};
         var tend = this.farPoint(tstart.x, tstart.z, 130);
         m.label = 'FILATURE';
         m.title = 'Suivre la cible';
-        m.reward = 380 + level * 70;
+        m.reward = 400 + level * 70;
         m.data.witness = this.spawnPerson(tstart, 0x2f8f5b, 'tail', 999);
         m.data.end = tend;
         m.data.near = 0;
@@ -442,7 +442,7 @@ window.C = window.C || {};
             if (m.data.t >= 2.5) {
               m.data.robbed = true;
               m.data.escape = this.farPoint(sh.door.x, sh.door.z, 120);
-              if (C.Game) { C.Game.addMoney(180 + Math.floor(Math.random() * 120)); C.Game.addChaos(22); }
+              if (C.Game) { C.Game.addMoney(120 + Math.floor(Math.random() * 80)); C.Game.addChaos(22); }
               if (C.UI) C.UI.toast('Boutique braquée · file au repli', 2000);
             }
           } else {

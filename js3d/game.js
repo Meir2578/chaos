@@ -306,8 +306,7 @@ window.C = window.C || {};
         this.audio.shot();
         C.Cam.shake(0.06);
         var from = C.Player.muzzle();
-        var dir = new THREE.Vector3();
-        this.camera.getWorldDirection(dir);
+        var dir = this.aim(from);
         var ray = new THREE.Raycaster(from, dir, 0.4, 110);
         var hits = ray.intersectObjects(this.targets(), true);
         var end = from.clone().addScaledVector(dir, 90);
@@ -328,7 +327,7 @@ window.C = window.C || {};
         C.Player.punchT = 0.28;
         this.audio.punch();
         var f2 = C.Player.muzzle();
-        var d2 = new THREE.Vector3(Math.sin(C.Player.heading), 0, Math.cos(C.Player.heading));
+        var d2 = this.aim(f2);
         var ray2 = new THREE.Raycaster(f2, d2, 0.2, 2.9);
         var hits2 = ray2.intersectObjects(this.targets(), true);
         if (hits2.length) {
@@ -338,6 +337,46 @@ window.C = window.C || {};
         }
       }
       C.UI.refresh();
+    },
+
+    // cibles visables (mission + voitures) avec leur point de visée
+    aimTargets: function () {
+      var out = [];
+      for (var i = 0; i < C.Missions.hittables.length; i++) {
+        var h = C.Missions.hittables[i];
+        out.push({ p: new THREE.Vector3(h.mesh.position.x, h.kind === 'npc' ? 1.1 : 0.7, h.mesh.position.z) });
+      }
+      for (var j = 0; j < C.Cars.list.length; j++) {
+        var c = C.Cars.list[j];
+        if (c.wrecked) continue;
+        out.push({ p: new THREE.Vector3(c.x, 0.9, c.z) });
+      }
+      return out;
+    },
+
+    // direction de tir : visée assistée sur la cible la plus proche devant soi
+    aim: function (from) {
+      var fwd = new THREE.Vector3();
+      this.camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() < 1e-5) fwd.set(Math.sin(C.Player.heading), 0, Math.cos(C.Player.heading));
+      fwd.normalize();
+      var cands = this.aimTargets();
+      var best = null, bestScore = -2;
+      for (var i = 0; i < cands.length; i++) {
+        var c = cands[i];
+        var dx = c.p.x - from.x, dz = c.p.z - from.z;
+        var d = Math.sqrt(dx * dx + dz * dz);
+        if (d < 0.4 || d > 42) continue;
+        var dot = (fwd.x * dx + fwd.z * dz) / d;
+        if (dot < 0.7) continue;
+        var score = dot - d / 140;
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      if (best) {
+        return new THREE.Vector3(best.p.x - from.x, best.p.y - from.y, best.p.z - from.z).normalize();
+      }
+      return fwd;
     },
 
     targets: function () {

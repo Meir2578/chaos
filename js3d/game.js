@@ -100,6 +100,10 @@ window.C = window.C || {};
       this.fill = fill;
 
       C.UI.init();
+      if (/[?&]fps=1/.test(location.search)) {
+        this.fpsTag = document.getElementById('fpsTag');
+        if (this.fpsTag) this.fpsTag.classList.remove('hidden');
+      }
       C.City.build(this.scene);
       C.FX.init(this.scene);
       C.Cars.init(this.scene);
@@ -199,8 +203,8 @@ window.C = window.C || {};
       if (C.Render) C.Render.setTier(this.quality);
       this.setShadows();
       if (C.Peds) {
-        C.Peds.setAnimCap(low ? 0 : (this.quality === 'high' ? 20 : 10));
-        C.Peds.setMax(low ? 12 : (this.quality === 'high' ? 30 : 26));
+        C.Peds.setAnimCap(low ? 8 : (this.quality === 'high' ? 20 : 10));
+        C.Peds.setMax(low ? 16 : (this.quality === 'high' ? 30 : 26));
       }
       if (C.Traffic) C.Traffic.setMax(low ? 7 : (this.quality === 'high' ? 14 : 12));
       if (this.scene && this.scene.fog) {
@@ -321,8 +325,9 @@ window.C = window.C || {};
         if (reason === 'user') {
           C.UI.show('pause');
           var s = C.Save.data.stats;
+          var qn = this.quality === 'high' ? 'HAUTE' : (this.quality === 'low' ? 'BASSE' : 'NORMALE');
           document.getElementById('pauseStats').textContent =
-            'Argent ' + C.fmt(C.Save.data.money) + ' $ · Missions ' + C.Missions.chainDone +
+            this.fps + ' fps · Qualité ' + qn + ' · Argent ' + C.fmt(C.Save.data.money) + ' $ · Missions ' + C.Missions.chainDone +
             ' · Détruits ' + s.destroyed + ' · Cibles ' + s.kills;
         }
       } else {
@@ -333,7 +338,13 @@ window.C = window.C || {};
     frame: function () {
       var dt = Math.min(0.05, this.clock.getDelta());
       this.frames++; this.fpsT += dt;
-      if (this.fpsT >= 0.5) { this.fps = Math.round(this.frames / this.fpsT); this.frames = 0; this.fpsT = 0; }
+      if (this.fpsT >= 0.5) {
+        this.fps = Math.round(this.frames / this.fpsT); this.frames = 0; this.fpsT = 0;
+        if (this.fpsTag) {
+          this.fpsTag.textContent = this.fps + ' fps';
+          this.fpsTag.classList.toggle('warn', this.fps < 28);
+        }
+      }
       if (this.started && !this.paused) this.update(dt);
       else { C.FX.update(dt * 0.25); }
       C.Render.render(this.scene, this.camera, dt);

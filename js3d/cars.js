@@ -1,0 +1,259 @@
+// CHAOS 3D - véhicules : vol, conduite, dégâts, explosions
+window.C = window.C || {};
+(function () {
+  'use strict';
+
+  var TYPES = {
+    sedan: { len: 4.3, wid: 1.85, h: 0.8, vmax: 27, accel: 11, grip: 2.4, hp: 100 },
+    sport: { len: 4.1, wid: 1.95, h: 0.68, vmax: 36, accel: 16, grip: 2.9, hp: 80 },
+    van: { len: 5.3, wid: 2.1, h: 1.35, vmax: 21, accel: 8, grip: 2.0, hp: 140 },
+    police: { len: 4.5, wid: 1.9, h: 0.85, vmax: 30, accel: 13, grip: 2.6, hp: 120 }
+  };
+
+  var COLORS = [0xd94f3d, 0x3d6fd9, 0xe8c341, 0x39a86a, 0xdedede, 0x2b2f38, 0x8f4fd9, 0xe07a2c, 0x4fb8c9];
+
+  function makeMesh(type, color, police) {
+    var t = TYPES[type] || TYPES.sedan;
+    var g = new THREE.Group();
+    var body = C.box(t.wid, t.h, t.len, color);
+    body.position.y = 0.62;
+    g.add(body);
+
+    var cabin = C.box(t.wid * 0.9, t.h * 0.85, t.len * 0.46, 0x1b2430);
+    cabin.position.set(0, 0.62 + t.h * 0.85, -t.len * 0.04);
+    g.add(cabin);
+
+    if (type === 'van') {
+      var cargo = C.box(t.wid * 0.98, t.h * 1.5, t.len * 0.45, color);
+      cargo.position.set(0, 0.62 + t.h * 0.7, -t.len * 0.22);
+      g.add(cargo);
+    }
+
+    var wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.32, 10);
+    var wheelMat = C.mat(0x14161b);
+    var wheels = [];
+    var zs = [t.len * 0.31, -t.len * 0.31];
+    for (var i = 0; i < 2; i++) {
+      for (var j = 0; j < 2; j++) {
+        var w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set((j === 0 ? -1 : 1) * (t.wid / 2 - 0.02), 0.44, zs[i]);
+        g.add(w);
+        wheels.push(w);
+      }
+    }
+
+    // phares / feux
+    var head = new THREE.MeshBasicMaterial({ color: 0xfff6d0 });
+    for (var s = -1; s <= 1; s += 2) {
+      var hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.1), head);
+      hl.position.set(s * (t.wid / 2 - 0.42), 0.66, t.len / 2 + 0.01);
+      g.add(hl);
+      var tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.1), new THREE.MeshBasicMaterial({ color: 0xc02a1e }));
+      tl.position.set(s * (t.wid / 2 - 0.42), 0.66, -t.len / 2 - 0.01);
+      g.add(tl);
+    }
+
+    if (police) {
+      var bar = C.box(1.1, 0.22, 0.34, 0x22262e);
+      bar.position.set(0, 0.62 + t.h + 0.5, -t.len * 0.04);
+      g.add(bar);
+      var red = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+      red.position.set(-0.32, 0.62 + t.h + 0.62, -t.len * 0.04);
+      g.add(red);
+      var blue = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0x2a6bff }));
+      blue.position.set(0.32, 0.62 + t.h + 0.62, -t.len * 0.04);
+      g.add(blue);
+      g.userData.lights = [red, blue];
+    }
+    return { group: g, wheels: wheels, spec: t };
+  }
+
+  var Cars = {
+    list: [],
+    scene: null,
+
+    init: function (scene) {
+      this.scene = scene;
+      this.list = [];
+      return this;
+    },
+
+    spawn: function (x, z, heading, type, color, police) {
+      type = type || 'sedan';
+      var m = makeMesh(type, color === undefined ? C.choice(COLORS) : color, police);
+      var car = {
+        id: this.list.length,
+        type: type,
+        spec: m.spec,
+        mesh: m.group,
+        wheels: m.wheels,
+        x: x, z: z, heading: heading || 0,
+        speed: 0, steer: 0,
+        hp: m.spec.hp, maxHp: m.spec.hp,
+        driver: false, wrecked: false, burning: 0,
+        police: !!police,
+        wheelSpin: 0
+      };
+      car.mesh.position.set(x, 0.02, z);
+      car.mesh.rotation.y = car.heading;
+      this.scene.add(car.mesh);
+      this.list.push(car);
+      return car;
+    },
+
+    // gare quelques voitures le long des trottoirs
+    populate: function (city, n) {
+      var rng = C.makeRng(4242);
+      var tries = 0, placed = 0;
+      while (placed < n && tries < n * 12) {
+        tries++;
+        var p = city.randomRoadPoint(rng);
+        var side = rng() < 0.5 ? 1 : -1;
+        var alongZ = p.axis === 'z';
+        var x = p.x, z = p.z;
+        if (alongZ) x += side * (C.City.ROAD / 2 - 1.9);
+        else z += side * (C.City.ROAD / 2 - 1.9);
+        if (city.blocked(x, z, 2.4)) continue;
+        var tooClose = false;
+        for (var i = 0; i < this.list.length; i++) {
+          if (C.dist2(x, z, this.list[i].x, this.list[i].z) < 90) { tooClose = true; break; }
+        }
+        if (tooClose) continue;
+        var heading = alongZ ? 0 : Math.PI / 2;
+        this.spawn(x, z, heading + (rng() < 0.5 ? Math.PI : 0), C.choice(['sedan', 'sedan', 'sport', 'van']));
+        placed++;
+      }
+      return placed;
+    },
+
+    nearest: function (x, z, maxDist) {
+      var best = null, bd = maxDist * maxDist;
+      for (var i = 0; i < this.list.length; i++) {
+        var c = this.list[i];
+        if (c.wrecked) continue;
+        var d = C.dist2(x, z, c.x, c.z);
+        if (d < bd) { bd = d; best = c; }
+      }
+      return best;
+    },
+
+    damage: function (car, amount, silent) {
+      if (car.wrecked) return;
+      car.hp -= amount;
+      if (car.hp <= 0) {
+        car.hp = 0;
+        this.explode(car);
+      } else if (!silent && amount > 6) {
+        C.FX.burst(new THREE.Vector3(car.x, 0.9, car.z), 0x9aa0ad, 6, 0.6, 4, 0.8, 0.5);
+      }
+    },
+
+    explode: function (car) {
+      if (car.wrecked) return;
+      car.wrecked = true;
+      car.burning = 8;
+      car.speed = 0;
+      var pos = new THREE.Vector3(car.x, 1.1, car.z);
+      C.FX.explosion(pos, 1.5);
+      C.FX.fire(new THREE.Vector3(car.x, 0.4, car.z), 7);
+      car.mesh.traverse(function (o) {
+        if (o.isMesh && o.material && o.material.color) {
+          o.material = C.mat(0x22242a);
+        }
+      });
+      if (C.Game) C.Game.onCarExploded(car);
+    },
+
+    remove: function (car) {
+      var i = this.list.indexOf(car);
+      if (i >= 0) this.list.splice(i, 1);
+      this.scene.remove(car.mesh);
+      C.dispose(car.mesh);
+    },
+
+    update: function (dt, controlled, input) {
+      for (var i = 0; i < this.list.length; i++) {
+        var car = this.list[i];
+        if (car.wrecked) {
+          car.burning -= dt;
+          if (car.burning <= 0 && car.burning > -100) {
+            // l'épave reste, mais ne brûle plus
+            car.burning = -999;
+          }
+          continue;
+        }
+
+        if (car === controlled) {
+          // --- conduite joueur ---
+          var spec = car.spec;
+          var throttle = input.throttle || 0;      // -1..1
+          var steer = input.steer || 0;            // -1..1
+          var braking = input.brake;
+
+          if (braking) {
+            car.speed -= Math.sign(car.speed) * 26 * dt;
+            if (Math.abs(car.speed) < 0.6) car.speed = 0;
+          } else if (throttle !== 0) {
+            car.speed += throttle * spec.accel * dt;
+          } else {
+            car.speed -= Math.sign(car.speed) * 4.2 * dt;
+            if (Math.abs(car.speed) < 0.3) car.speed = 0;
+          }
+          car.speed = C.clamp(car.speed, -spec.vmax * 0.42, spec.vmax);
+
+          var grip = Math.min(1, Math.abs(car.speed) / 8);
+          car.heading += steer * spec.grip * dt * grip * (car.speed < 0 ? -1 : 1);
+
+          var nx = car.x + Math.sin(car.heading) * car.speed * dt;
+          var nz = car.z + Math.cos(car.heading) * car.speed * dt;
+          var hit = C.City.blocked(nx, nz, 1.7);
+          if (hit) {
+            var impact = Math.abs(car.speed);
+            this.damage(car, impact * 1.6);
+            C.FX.burst(new THREE.Vector3(nx, 1, nz), 0xffd27a, 6, 0.5, 5, 0.7, 0.4);
+            car.speed *= -0.22;
+            if (C.Game) C.Game.shake(impact * 0.012);
+          } else {
+            car.x = nx; car.z = nz;
+          }
+          car.wheelSpin += car.speed * dt * 2.4;
+          for (var w = 0; w < car.wheels.length; w++) car.wheels[w].rotation.x = car.wheelSpin;
+        } else if (car.police && car.aiTarget) {
+          // --- police : poursuite simple ---
+          var tgt = car.aiTarget;
+          var dx = tgt.x - car.x, dz = tgt.z - car.z;
+          var want = Math.atan2(dx, dz);
+          var diff = C.wrapAngle(want - car.heading);
+          car.heading += C.clamp(diff, -1.8 * dt, 1.8 * dt);
+          var d = Math.sqrt(dx * dx + dz * dz);
+          var target = d > 16 ? car.spec.vmax : Math.max(0, d - 6) * 1.6;
+          car.speed += C.clamp(target - car.speed, -18 * dt, 14 * dt);
+          var px = car.x + Math.sin(car.heading) * car.speed * dt;
+          var pz = car.z + Math.cos(car.heading) * car.speed * dt;
+          if (C.City.blocked(px, pz, 1.7)) {
+            car.heading += 1.2 * dt;
+            car.speed *= 0.55;
+            this.damage(car, Math.abs(car.speed) * 0.4, true);
+          } else {
+            car.x = px; car.z = pz;
+          }
+          car.wheelSpin += car.speed * dt * 2.4;
+          for (var w2 = 0; w2 < car.wheels.length; w2++) car.wheels[w2].rotation.x = car.wheelSpin;
+        }
+
+        car.mesh.position.set(car.x, 0.02, car.z);
+        car.mesh.rotation.y = car.heading;
+
+        // gyrophare
+        if (car.police && car.mesh.userData.lights) {
+          var t = performance.now() / 220;
+          car.mesh.userData.lights[0].material.color.setHex(Math.sin(t) > 0 ? 0xff2a2a : 0x551111);
+          car.mesh.userData.lights[1].material.color.setHex(Math.sin(t) > 0 ? 0x112255 : 0x2a6bff);
+        }
+      }
+    }
+  };
+
+  C.Cars = Cars;
+})();

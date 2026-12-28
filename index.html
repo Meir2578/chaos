@@ -4,47 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
-<meta name="description" content="CHAOS - bac a sable open world en vue de dessus, jouable au navigateur.">
+<meta name="description" content="CHAOS 3D - monde ouvert low-poly jouable dans le navigateur : missions, commerces, voitures, chaos.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>CHAOS</title>
-<link rel="stylesheet" href="css/style.css">
+<title>CHAOS 3D</title>
+<link rel="stylesheet" href="css/style3d.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%23111'/><text x='32' y='46' font-size='40' font-family='Arial Black,sans-serif' fill='%23ff4d2e' text-anchor='middle'>C</text></svg>">
 </head>
 <body>
-<canvas id="game" aria-label="Zone de jeu CHAOS"></canvas>
+<canvas id="game" aria-label="Zone de jeu CHAOS 3D"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTop">
+    <div id="wantedBox"><span id="stars"></span></div>
+    <div id="moneyBox"><span id="money">0</span> <small>$</small></div>
+  </div>
+
+  <div id="missionPanel" class="hidden">
+    <div class="mp-head"><span id="missionKind">MISSION</span><span id="missionTimer"></span></div>
+    <div id="missionTitle">—</div>
+    <div id="missionObj">—</div>
+    <div id="missionReward"></div>
+  </div>
+
+  <div id="bars">
+    <div id="healthBar"><div id="healthFill"></div></div>
+    <div id="ammoBox"><span id="weaponName">POING</span> <span id="ammoText">—</span></div>
+  </div>
+
+  <canvas id="minimap" width="180" height="180" aria-label="Mini-carte"></canvas>
+
+  <div id="prompt" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+  <div id="speedo" class="hidden">0</div>
+</div>
 
 <!-- Écran titre -->
 <div id="titleScreen" class="screen">
   <div class="title-wrap">
-    <h1 class="logo" aria-label="CHAOS">CHAOS</h1>
-    <p class="tag">Ville ouverte. Tout casser. Recommencer.</p>
+    <h1 class="logo" aria-label="CHAOS">CHAOS<span>3D</span></h1>
+    <p class="tag">Ville ouverte en 3D. Des missions, des magasins, du chaos.</p>
     <div class="btnrow">
       <button id="btnContinue" class="btn hidden">CONTINUER</button>
       <button id="btnPlay" class="btn primary">JOUER</button>
     </div>
-    <p class="best">Meilleur chaos : <span id="bestScore">0</span></p>
+    <p class="best">Argent : <span id="bestScore">0</span> $ &middot; Missions : <span id="lifeMissions">0</span></p>
     <p class="lifestats" id="lifeStats"></p>
     <div class="help">
       <div class="help-col">
         <b>Clavier / souris</b>
-        <span>ZQSD / WASD / flèches : bouger</span>
+        <span>ZQSD / WASD : marcher</span>
         <span>Maj : courir</span>
-        <span>Clic gauche ou Espace : frapper / tirer</span>
-        <span>E : monter / sortir du véhicule</span>
-        <span>1 2 3 : poing / pistolet / roquettes</span>
+        <span>Espace : sauter</span>
+        <span>Clic ou E : tirer / frapper</span>
+        <span>E : monter / sortir d'un véhicule, entrer dans un commerce</span>
+        <span>Souris : caméra</span>
         <span>Échap : pause</span>
       </div>
       <div class="help-col">
         <b>Mobile</b>
-        <span>Joystick à gauche : bouger (à fond = courir)</span>
-        <span>Bouton <em>TIR</em> : attaquer</span>
-        <span>Bouton <em>E</em> : entrer / sortir du véhicule</span>
-        <span>Bouton <em>ARME</em> : changer d'arme</span>
-        <span>Visée automatique sur la cible la plus proche</span>
+        <span>Joystick à gauche : marcher (à fond = courir)</span>
+        <span>Glisse à droite : caméra</span>
+        <span>Boutons : TIR, E, SAUT</span>
+        <span>La mini-carte suit la mission</span>
       </div>
     </div>
-    <p class="hint">Les étoiles montent avec le chaos. La police rapplique. Survis.</p>
+    <p class="hint">Gagne de l'argent avec les missions, dépense-le au magasin et au restaurant. Puis fais n'importe quoi.</p>
+    <p class="hint dim"><a href="2d.html">Jouer à la version 2D</a></p>
   </div>
 </div>
 
@@ -55,9 +82,23 @@
     <div class="btnrow col">
       <button id="btnResume" class="btn primary">REPRENDRE</button>
       <button id="btnSave" class="btn">SAUVEGARDER</button>
-      <button id="btnQuit" class="btn">MENU</button>
+      <button id="btnMenu" class="btn">MENU</button>
     </div>
     <p class="best" id="pauseStats"></p>
+    <p class="hint dim"><a href="2d.html">Version 2D</a></p>
+  </div>
+</div>
+
+<!-- Commerce / restaurant -->
+<div id="shopScreen" class="screen hidden">
+  <div class="shop-wrap">
+    <h2 id="shopTitle">MAGASIN</h2>
+    <p id="shopSub">Fais ton marché. L'argent vient des missions.</p>
+    <div id="shopItems"></div>
+    <div class="shop-foot">
+      <span>Argent : <b><span id="shopMoney">0</span> $</b></span>
+      <button id="btnShopClose" class="btn">SORTIR</button>
+    </div>
   </div>
 </div>
 
@@ -67,25 +108,26 @@
     <div id="stickBase"><div id="stickKnob"></div></div>
   </div>
   <div id="touchBtns">
-    <button class="tbtn mid" data-act="weapon">ARME</button>
-    <button class="tbtn mid" data-act="use">E</button>
+    <button class="tbtn mid" data-act="enter">E</button>
+    <button class="tbtn mid" data-act="jump">SAUT</button>
     <button class="tbtn big" data-act="fire">TIR</button>
   </div>
 </div>
 <button id="btnPause" class="chip hidden" aria-label="Pause">II</button>
 <button id="btnMute" class="chip mute" aria-label="Son">&#9835;</button>
 
-<script src="js/util.js"></script>
-<script src="js/save.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/input.js"></script>
-<script src="js/world.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/cars.js"></script>
-<script src="js/peds.js"></script>
-<script src="js/player.js"></script>
-<script src="js/police.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/game.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="js3d/util.js"></script>
+<script src="js3d/save.js"></script>
+<script src="js3d/city.js"></script>
+<script src="js3d/fx.js"></script>
+<script src="js3d/cars.js"></script>
+<script src="js3d/player.js"></script>
+<script src="js3d/input.js"></script>
+<script src="js3d/missions.js"></script>
+<script src="js3d/shops.js"></script>
+<script src="js3d/police.js"></script>
+<script src="js3d/ui.js"></script>
+<script src="js3d/game.js"></script>
 </body>
 </html>

@@ -12,68 +12,158 @@ window.C = window.C || {};
 
   var COLORS = [0xd94f3d, 0x3d6fd9, 0xe8c341, 0x39a86a, 0xdedede, 0x2b2f38, 0x8f4fd9, 0xe07a2c, 0x4fb8c9];
 
+  // --- fabrication des geometries : une seule maille par partie, pour rester leger ---
+  function mergeGeos(list) {
+    var pos = [], nor = [], uv = [], idx = [], off = 0;
+    for (var i = 0; i < list.length; i++) {
+      var g = list[i];
+      var p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+      for (var k = 0; k < p.count; k++) {
+        pos.push(p.getX(k), p.getY(k), p.getZ(k));
+        nor.push(n.getX(k), n.getY(k), n.getZ(k));
+        if (u) uv.push(u.getX(k), u.getY(k));
+      }
+      if (g.index) { for (var j = 0; j < g.index.count; j++) idx.push(g.index.getX(j) + off); }
+      else { for (var j2 = 0; j2 < p.count; j2++) idx.push(j2 + off); }
+      off += p.count;
+      g.dispose();
+    }
+    var out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    if (uv.length) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    out.setIndex(idx);
+    out.computeBoundingSphere();
+    return out;
+  }
+
+  // resserre le haut d'une boite : donne une silhouette au lieu d'un cube
+  function taperTop(geo, fx, fz) {
+    var p = geo.attributes.position;
+    for (var i = 0; i < p.count; i++) {
+      if (p.getY(i) > 0) { p.setX(i, p.getX(i) * fx); p.setZ(i, p.getZ(i) * fz); }
+    }
+    p.needsUpdate = true;
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  var FLOOR_Y = 0.36;
+
+  function carGeometry(t, type) {
+    var h = t.h, wid = t.wid, len = t.len;
+    var bodyH = h * 0.64;
+    var parts = [];
+    var chassis = new THREE.BoxGeometry(wid, bodyH, len);
+    chassis.translate(0, FLOOR_Y + bodyH / 2, 0);
+    parts.push(chassis);
+    if (type === 'van') {
+      var cargo = new THREE.BoxGeometry(wid * 0.99, h * 0.92, len * 0.64);
+      cargo.translate(0, FLOOR_Y + bodyH + h * 0.40, -len * 0.15);
+      parts.push(cargo);
+    } else {
+      var hood = new THREE.BoxGeometry(wid * 0.97, h * 0.28, len * 0.32);
+      hood.translate(0, FLOOR_Y + bodyH * 0.94, len * 0.32);
+      parts.push(hood);
+      var trunk = new THREE.BoxGeometry(wid * 0.97, h * 0.32, len * 0.22);
+      trunk.translate(0, FLOOR_Y + bodyH * 0.98, -len * 0.38);
+      parts.push(trunk);
+    }
+    var roof = new THREE.BoxGeometry(wid * 0.80, h * 0.13, len * (type === 'van' ? 0.26 : 0.34));
+    roof.translate(0, FLOOR_Y + bodyH + h * 0.45, -len * 0.05);
+    parts.push(roof);
+    var fb = new THREE.BoxGeometry(wid * 1.01, 0.19, 0.22);
+    fb.translate(0, FLOOR_Y + 0.14, len / 2 - 0.01);
+    parts.push(fb);
+    var rb = new THREE.BoxGeometry(wid * 1.01, 0.19, 0.22);
+    rb.translate(0, FLOOR_Y + 0.14, -len / 2 + 0.01);
+    parts.push(rb);
+    return mergeGeos(parts);
+  }
+
+  function glassGeometry(t, type) {
+    var h = t.h, wid = t.wid, len = t.len;
+    var bodyH = h * 0.64;
+    var gh = h * (type === 'van' ? 0.46 : 0.50);
+    var gl = len * (type === 'van' ? 0.30 : 0.44);
+    var g = new THREE.BoxGeometry(wid * 0.90, gh, gl);
+    taperTop(g, 0.88, 0.86);
+    g.translate(0, FLOOR_Y + bodyH + gh * 0.46, type === 'van' ? len * 0.24 : -len * 0.05);
+    return g;
+  }
+
+  var GLASS_MAT = null, HEAD_MAT = null, TAIL_MAT = null, WHEEL_MAT = null;
+
   function makeMesh(type, color, police) {
     var t = TYPES[type] || TYPES.sedan;
+    if (!GLASS_MAT) {
+      GLASS_MAT = new THREE.MeshStandardMaterial({ color: 0x243040, roughness: 0.18, metalness: 0.45, envMapIntensity: 1.4 });
+      HEAD_MAT = new THREE.MeshBasicMaterial({ color: 0xfff6d0 });
+      TAIL_MAT = new THREE.MeshBasicMaterial({ color: 0xc02a1e });
+      WHEEL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.35 });
+    }
     var g = new THREE.Group();
-    var body = new THREE.Mesh(new THREE.BoxGeometry(t.wid, t.h, t.len), C.Render.carMaterial(color));
-    body.position.y = 0.62;
+    var body = new THREE.Mesh(carGeometry(t, type), C.Render.carMaterial(color));
     g.add(body);
+
+    var glass = new THREE.Mesh(glassGeometry(t, type), GLASS_MAT);
+    g.add(glass);
 
     var shq = C.Render.shadowQuad(t.wid * 1.55, t.len * 1.15);
     shq.position.y = 0.014;
     g.add(shq);
 
-    var cabin = C.box(t.wid * 0.9, t.h * 0.85, t.len * 0.46, 0x1b2430);
-    cabin.position.set(0, 0.62 + t.h * 0.85, -t.len * 0.04);
-    g.add(cabin);
-
-    if (type === 'van') {
-      var cargo = new THREE.Mesh(new THREE.BoxGeometry(t.wid * 0.98, t.h * 1.5, t.len * 0.45), C.Render.carMaterial(color));
-      cargo.position.set(0, 0.62 + t.h * 0.7, -t.len * 0.22);
-      g.add(cargo);
-    }
-
-    var wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.32, 10);
-    var wheelMat = C.mat(0x14161b);
+    // roue : pneu sombre + jante plus claire, une seule maille (couleurs par sommet)
+    var tyre = new THREE.CylinderGeometry(0.42, 0.42, 0.30, 12);
+    var hubc = new THREE.CylinderGeometry(0.21, 0.21, 0.32, 8);
+    var nTyre = tyre.attributes.position.count, nHub = hubc.attributes.position.count;
+    var wheelGeo = mergeGeos([tyre, hubc]);
+    var wcols = [];
+    for (var wi = 0; wi < nTyre; wi++) wcols.push(0.055, 0.058, 0.065);
+    for (var wj = 0; wj < nHub; wj++) wcols.push(0.52, 0.54, 0.58);
+    wheelGeo.setAttribute('color', new THREE.Float32BufferAttribute(wcols, 3));
     var wheels = [];
     var zs = [t.len * 0.31, -t.len * 0.31];
     for (var i = 0; i < 2; i++) {
       for (var j = 0; j < 2; j++) {
-        var w = new THREE.Mesh(wheelGeo, wheelMat);
+        var w = new THREE.Mesh(wheelGeo, WHEEL_MAT);
         w.rotation.z = Math.PI / 2;
-        w.position.set((j === 0 ? -1 : 1) * (t.wid / 2 - 0.02), 0.44, zs[i]);
+        w.position.set((j === 0 ? -1 : 1) * (t.wid / 2 - 0.03), 0.42, zs[i]);
         g.add(w);
         wheels.push(w);
       }
     }
 
-    // phares / feux
-    var head = new THREE.MeshBasicMaterial({ color: 0xfff6d0 });
+    // phares / feux : une seule maille par paire
+    var heads = [], tails = [];
+    var hy = FLOOR_Y + t.h * 0.64 * 0.62;
     for (var s = -1; s <= 1; s += 2) {
-      var hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.1), head);
-      hl.position.set(s * (t.wid / 2 - 0.42), 0.66, t.len / 2 + 0.01);
-      g.add(hl);
-      var tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.1), new THREE.MeshBasicMaterial({ color: 0xc02a1e }));
-      tl.position.set(s * (t.wid / 2 - 0.42), 0.66, -t.len / 2 - 0.01);
-      g.add(tl);
+      var hl = new THREE.BoxGeometry(0.46, 0.20, 0.10);
+      hl.translate(s * (t.wid / 2 - 0.45), hy, t.len / 2 + 0.01);
+      heads.push(hl);
+      var tl = new THREE.BoxGeometry(0.44, 0.18, 0.10);
+      tl.translate(s * (t.wid / 2 - 0.45), hy, -t.len / 2 - 0.01);
+      tails.push(tl);
+    }
+    g.add(new THREE.Mesh(mergeGeos(heads), HEAD_MAT));
+    g.add(new THREE.Mesh(mergeGeos(tails), TAIL_MAT));
+
+    if (police) {
+      var bar = C.box(1.1, 0.22, 0.34, 0x22262e);
+      bar.position.set(0, FLOOR_Y + t.h * 0.64 + t.h * 0.5 + 0.2, -t.len * 0.05);
+      g.add(bar);
+      var red = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+      red.position.set(-0.32, FLOOR_Y + t.h * 0.64 + t.h * 0.5 + 0.32, -t.len * 0.05);
+      g.add(red);
+      var blue = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0x2a6bff }));
+      blue.position.set(0.32, FLOOR_Y + t.h * 0.64 + t.h * 0.5 + 0.32, -t.len * 0.05);
+      g.add(blue);
+      g.userData.lights = [red, blue];
     }
 
     var beam = C.Render.headBeam(t.len, t.wid);
     g.add(beam);
     g.userData.beam = beam;
-
-    if (police) {
-      var bar = C.box(1.1, 0.22, 0.34, 0x22262e);
-      bar.position.set(0, 0.62 + t.h + 0.5, -t.len * 0.04);
-      g.add(bar);
-      var red = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
-      red.position.set(-0.32, 0.62 + t.h + 0.62, -t.len * 0.04);
-      g.add(red);
-      var blue = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0x2a6bff }));
-      blue.position.set(0.32, 0.62 + t.h + 0.62, -t.len * 0.04);
-      g.add(blue);
-      g.userData.lights = [red, blue];
-    }
     return { group: g, wheels: wheels, spec: t };
   }
 

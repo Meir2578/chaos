@@ -4,6 +4,7 @@ window.C = window.C || {};
   'use strict';
 
   var RADIUS = 0.45, WALK = 4.6, RUN = 8.2, GRAV = 24, JUMP = 8.2;
+  var _camPos = new THREE.Vector3();
 
   function buildBody() {
     var g = new THREE.Group();
@@ -33,21 +34,29 @@ window.C = window.C || {};
     footR.position.set(0, -0.8, 0.06); legR.add(footR);
     g.add(armL); g.add(armR); g.add(legL); g.add(legR);
 
-    // pistolet dans la main droite
-    var gun = new THREE.Group();
-    var barrel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.42), C.mat(0x22262e));
-    barrel.position.set(0, -0.5, 0.2);
-    gun.add(barrel);
-    armR.add(gun);
-    gun.visible = false;
+    // armes tenues dans la main droite (canon vers le bas dans l'espace du bras)
+    var models = C.Weapons.models();
+    var hand = new THREE.Group();
+    hand.position.set(0, -0.58, 0.05);
+    armR.add(hand);
+    var weaponMeshes = {};
+    for (var k in models) {
+      if (!models[k]) continue;
+      models[k].visible = false;
+      hand.add(models[k]);
+      weaponMeshes[k] = models[k];
+    }
 
-    g.userData = { armL: armL, armR: armR, legL: legL, legR: legR, gun: gun, torso: torso };
+    g.userData = {
+      armL: armL, armR: armR, legL: legL, legR: legR,
+      hand: hand, weapons: weaponMeshes, torso: torso
+    };
     return g;
   }
 
   var Player = {
     x: 0, z: 0, y: 0, vy: 0, heading: 0,
-    hp: 100, maxHp: 100, ammo: 24, weapon: 'fist',
+    hp: 100, maxHp: 100, ammo: 24, shells: 0, rockets: 0, weapon: 'fist',
     onGround: true, phase: 0, speed: 0, alive: true,
     mesh: null, punchT: 0, fireCd: 0, hurtT: 0,
 
@@ -61,7 +70,9 @@ window.C = window.C || {};
 
     setWeapon: function (w) {
       this.weapon = w;
-      if (this.mesh) this.mesh.userData.gun.visible = (w === 'pistol');
+      if (!this.mesh) return;
+      var ud = this.mesh.userData;
+      for (var k in ud.weapons) ud.weapons[k].visible = (k === w);
     },
 
     hurt: function (n) {
@@ -75,7 +86,8 @@ window.C = window.C || {};
 
     muzzle: function () {
       var f = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
-      return new THREE.Vector3(this.x, this.y + 1.45, this.z).addScaledVector(f, 0.55);
+      var up = this.weapon === 'rocket' ? 1.5 : 1.42;
+      return new THREE.Vector3(this.x, this.y + up, this.z).addScaledVector(f, 0.6);
     },
 
     forward: function () { return new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)); },
@@ -98,7 +110,7 @@ window.C = window.C || {};
         mx = dx / l; mz = dz / l;
         this.heading = Math.atan2(mx, mz);
       }
-      var run = input.run || mag > 0.92;
+      var run = !!input.run;
       var target = mag > 0.06 ? (run ? RUN : WALK) * Math.max(0.45, mag) : 0;
       this.speed = C.lerp(this.speed, target, Math.min(1, dt * 12));
 
@@ -132,8 +144,15 @@ window.C = window.C || {};
       ud.legL.rotation.x = sw;
       ud.legR.rotation.x = -sw;
       ud.armL.rotation.x = -sw * 0.8;
-      ud.armR.rotation.x = this.punchT > 0 ? -1.6 * (this.punchT / 0.28) : sw * 0.8;
-      ud.armR.rotation.z = 0;
+      var armed = this.weapon !== 'fist';
+      if (armed) {
+        // arme tenue à l'épaule, ça ne balance pas
+        ud.armR.rotation.x = -1.42 + Math.sin(this.phase * 2) * 0.04;
+        ud.armR.rotation.z = 0;
+      } else {
+        ud.armR.rotation.x = this.punchT > 0 ? -1.6 * (this.punchT / 0.28) : sw * 0.8;
+        ud.armR.rotation.z = 0;
+      }
       ud.torso.rotation.y = 0;
 
       this.mesh.position.set(this.x, this.y + Math.abs(Math.sin(this.phase)) * 0.03, this.z);
@@ -159,43 +178,65 @@ window.C = window.C || {};
     update: function (dt, camera, opts) {
       // opts: {x,y,z, mode:'foot'|'car', heading, look:{dx,dy}, sens}
       var sens = opts.sens || 0.0035;
-      this.yaw -= opts.look.dx * sens;
-      this.pitch = C.clamp(this.pitch + opts.look.dy * sens, -0.15, 1.05);
-      this.look.dx = 0; this.look.dy = 0;
+      // un geste volontaire seulement : sinon la caméra ne bouge pas d'un poil
+      var dx = opts.look.dx || 0, dy = opts.look.dy || 0;
+      if (!C.Input.lookGesture && !C.Input.pointerLocked && C.Input.touch) { dx = 0; dy = 0; }
+      dx = C.clamp(dx, -90, 90);
+      dy = C.clamp(dy, -90, 90);
+      this.yaw = C.wrapAngle(this.yaw - dx * sens);
+      this.pitch = C.clamp(this.pitch + dy * sens, -0.12, 1.0);
+      opts.look.dx = 0; opts.look.dy = 0;
 
+      var room = C.City.roomAt ? C.City.roomAt(opts.x, opts.z) : null;
       var desiredYaw, dist, height, lookAhead;
       var portrait = (camera.aspect || 1.6) < 1 ? 1.26 : 1;
       if (opts.mode === 'car') {
         desiredYaw = opts.heading + Math.PI + this.yaw;
         dist = 9.2 * portrait; height = 2.6 * (portrait > 1 ? 1.1 : 1); lookAhead = 1.5;
+      } else if (room) {
+        // en intérieur : cadrage un peu plus large et plus haut
+        desiredYaw = this.yaw;
+        dist = 5.4; height = 2.4; lookAhead = 1.3;
       } else {
         desiredYaw = this.yaw;
         dist = 5.9 * portrait; height = 2.25 * (portrait > 1 ? 1.1 : 1); lookAhead = 1.35;
       }
       // lissage de l'angle
       var diff = C.wrapAngle(desiredYaw - this.camYaw);
-      this.camYaw += diff * Math.min(1, dt * (opts.mode === 'car' ? 6 : 18));
+      var maxStep = dt * (opts.mode === 'car' ? 6 : 16);
+      this.camYaw = C.wrapAngle(this.camYaw + diff * Math.min(1, maxStep));
 
       this.curDist = C.lerp(this.curDist, dist, Math.min(1, dt * 5));
-      var cd = this.curDist * Math.cos(this.pitch);
+      var pit = room ? Math.max(this.pitch, 0.30) : this.pitch;
+      var cd = this.curDist * Math.cos(pit);
       var px = opts.x + Math.sin(this.camYaw) * cd;
       var pz = opts.z + Math.cos(this.camYaw) * cd;
-      var py = opts.y + height + this.curDist * Math.sin(this.pitch);
+      var py = opts.y + height + this.curDist * Math.sin(pit);
 
-      // éviter de traverser les murs
-      var tries = 0;
-      while (tries < 6 && C.City.blocked(px, pz, 0.9)) {
-        this.curDist *= 0.72;
-        cd = this.curDist * Math.cos(this.pitch);
-        px = opts.x + Math.sin(this.camYaw) * cd;
-        pz = opts.z + Math.cos(this.camYaw) * cd;
-        py = opts.y + height + this.curDist * Math.sin(this.pitch);
-        tries++;
+      if (room) {
+        // la caméra reste dans la pièce ; si elle est coincée, elle remonte un peu
+        px = C.clamp(px, room.minX + 0.5, room.maxX - 0.5);
+        pz = C.clamp(pz, room.minZ + 0.5, room.maxZ - 0.5);
+        var realD = C.dist(px, pz, opts.x, opts.z);
+        py += Math.max(0, cd - realD) * 0.35;
+        py = Math.min(py, room.h - 0.3);
+      } else {
+        // éviter de traverser les murs
+        var tries = 0;
+        while (tries < 6 && C.City.blocked(px, pz, 0.9)) {
+          this.curDist *= 0.72;
+          cd = this.curDist * Math.cos(pit);
+          px = opts.x + Math.sin(this.camYaw) * cd;
+          pz = opts.z + Math.cos(this.camYaw) * cd;
+          py = opts.y + height + this.curDist * Math.sin(pit);
+          tries++;
+        }
       }
       py = Math.max(py, 0.9);
 
       this.target.set(opts.x, opts.y + lookAhead, opts.z);
-      camera.position.lerp(new THREE.Vector3(px, py, pz), Math.min(1, dt * 9));
+      _camPos.set(px, py, pz);
+      camera.position.lerp(_camPos, Math.min(1, dt * 9));
       if (this.shakeAmt > 0.001) {
         this.shakeAmt *= Math.pow(0.001, dt);
         camera.position.x += C.rand(-1, 1) * this.shakeAmt * 0.5;

@@ -1,7 +1,15 @@
-// CHAOS 3D - commerces : magasin, restaurant, garage
+// CHAOS 3D - commerces : catalogue et panneau d'achat (les objets 3D sont dans interiors.js)
 window.C = window.C || {};
 (function () {
   'use strict';
+
+  function giveWeapon(id, ammoKind, ammoN) {
+    var had = C.Weapons.has(id);
+    C.Weapons.give(id);
+    C.Weapons.addAmmo(ammoKind, ammoN);
+    if (!had) C.Player.setWeapon(id);
+    return had ? ('+' + ammoN + ' munitions') : 'Débloqué';
+  }
 
   var CATALOG = {
     shop: {
@@ -9,7 +17,7 @@ window.C = window.C || {};
       sub: 'Vie, munitions, de quoi tenir. L\'argent vient des missions.',
       items: [
         { id: 'medkit', name: 'Trousse de soin', desc: '+50 vie', price: 60, act: function () { C.Player.heal(50); return '+50 vie'; } },
-        { id: 'ammo', name: 'Chargeur', desc: '+24 balles (pistolet)', price: 45, act: function () { C.Player.ammo += 24; C.Player.setWeapon('pistol'); return '+24 balles'; } },
+        { id: 'ammo', name: 'Chargeur', desc: '+24 balles (pistolet)', price: 45, act: function () { C.Weapons.addAmmo('pistol', 24); C.Player.setWeapon('pistol'); return '+24 balles'; } },
         { id: 'sandwich', name: 'Sandwich', desc: '+20 vie', price: 20, act: function () { C.Player.heal(20); return '+20 vie'; } },
         { id: 'snack', name: 'Barre chocolatée', desc: '+8 vie', price: 8, act: function () { C.Player.heal(8); return '+8 vie'; } }
       ]
@@ -25,11 +33,14 @@ window.C = window.C || {};
     },
     garage: {
       title: 'GARAGE CHAOS',
-      sub: 'Réparation et munitions, tant que tu as une voiture.',
+      sub: 'Armes, munitions, réparation. Tout ce qu\'il faut pour faire du bruit.',
       items: [
+        { id: 'shotgun', name: 'Fusil à pompe', desc: 'Arme · 7 projectiles par tir', price: 250, act: function () { return giveWeapon('shotgun', 'shells', 8); } },
+        { id: 'shells', name: 'Cartouches', desc: '+8 cartouches de fusil', price: 90, act: function () { C.Weapons.addAmmo('shells', 8); return '+8 cartouches'; } },
+        { id: 'rocket', name: 'Lance-roquettes', desc: 'Arme · gros dégâts de zone', price: 600, act: function () { return giveWeapon('rocket', 'rockets', 3); } },
+        { id: 'rockets', name: 'Roquettes', desc: '+2 roquettes', price: 180, act: function () { C.Weapons.addAmmo('rockets', 2); return '+2 roquettes'; } },
         { id: 'repair', name: 'Réparation moteur', desc: 'Répare la voiture que tu conduis', price: 120, needsCar: true, act: function () { var c = C.Game.car; if (!c) return null; c.hp = c.maxHp; return 'Voiture réparée'; } },
-        { id: 'ammo2', name: 'Boîte de balles', desc: '+36 balles (pistolet)', price: 70, act: function () { C.Player.ammo += 36; C.Player.setWeapon('pistol'); return '+36 balles'; } },
-        { id: 'medkit2', name: 'Trousse de soin', desc: '+50 vie', price: 60, act: function () { C.Player.heal(50); return '+50 vie'; } }
+        { id: 'ammo2', name: 'Boîte de balles', desc: '+36 balles (pistolet)', price: 70, act: function () { C.Weapons.addAmmo('pistol', 36); C.Player.setWeapon('pistol'); return '+36 balles'; } }
       ]
     }
   };
@@ -37,6 +48,8 @@ window.C = window.C || {};
   var Shops = {
     city: null, open: null, current: null,
     el: {},
+
+    catalog: function (kind) { return CATALOG[kind] || null; },
 
     init: function (city) {
       this.city = city;
@@ -104,7 +117,10 @@ window.C = window.C || {};
       if (item.needsCar && !C.Game.car) { C.UI.toast('Il faut être dans une voiture', 1600); return; }
       var res = item.act();
       if (res === null) { C.UI.toast('Impossible pour le moment', 1600); return; }
-      C.Save.save({ money: money - item.price, health: C.Player.hp, ammo: C.Player.ammo });
+      C.Save.save({
+        money: money - item.price, health: C.Player.hp, ammo: C.Player.ammo,
+        shells: C.Player.shells, rockets: C.Player.rockets, weapons: C.Save.data.weapons
+      });
       C.UI.toast(item.name + ' : ' + res, 1500);
       if (C.Game) C.Game.addChaos(1);
       this.render();

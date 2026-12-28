@@ -7,9 +7,10 @@ window.C = window.C || {};
     keys: {},
     moveX: 0, moveZ: 0, run: false, jump: false,
     look: { dx: 0, dy: 0 },
+    lookGesture: false,      // un glissement volontaire de caméra est en cours
     throttle: 0, steer: 0, brake: false,
     fire: false, firePressed: false,
-    action: false,          // E
+    action: false,
     pointerLocked: false,
     touch: false,
     stick: { active: false, id: null, cx: 0, cy: 0, x: 0, y: 0 },
@@ -19,47 +20,52 @@ window.C = window.C || {};
       this.canvas = canvas;
       this.onAction = onAction;
       this.touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+      if (document.body) document.body.classList.toggle('is-touch', this.touch);
 
       window.addEventListener('keydown', function (e) {
         if (e.repeat) return;
         self.keys[e.code] = true;
         if (e.code === 'Space') { self.jump = true; e.preventDefault(); }
-        if (e.code === 'KeyE') { self.action = true; if (self.onAction) self.onAction(); }
+        if (e.code === 'KeyE') { self.triggerAction(); }
         if (e.code === 'Escape') { if (self.onEscape) self.onEscape(); }
         if (e.code === 'KeyF') { if (self.onSwap) self.onSwap(); }
+        if (e.code === 'KeyQ') { if (self.onWheel) self.onWheel(); }
+        if (/^Digit[1-9]$/.test(e.code)) { if (self.onDigit) self.onDigit(parseInt(e.code.slice(5), 10)); }
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) >= 0) e.preventDefault();
       });
       window.addEventListener('keyup', function (e) { self.keys[e.code] = false; });
-      window.addEventListener('blur', function () { self.keys = {}; });
+      window.addEventListener('blur', function () {
+        self.keys = {};
+        self.fire = false; self.stick.active = false; self.stick.x = 0; self.stick.y = 0;
+      });
 
-      // souris
-      canvas.addEventListener('mousedown', function (e) {
-        if (e.button === 0) {
-          self.firePressed = true;
-          self.fire = true;
-        }
-        if (!self.pointerLocked && canvas.requestPointerLock) {
-          try { canvas.requestPointerLock(); } catch (err) { }
-        }
-      });
-      window.addEventListener('mouseup', function (e) { if (e.button === 0) self.fire = false; });
-      document.addEventListener('mousemove', function (e) {
-        if (self.pointerLocked) {
-          self.look.dx += e.movementX || 0;
-          self.look.dy += e.movementY || 0;
-        } else if (self.dragging) {
-          self.look.dx += (e.clientX - self.lastX) * 1.4;
-          self.look.dy += (e.clientY - self.lastY) * 1.4;
-          self.lastX = e.clientX; self.lastY = e.clientY;
-        }
-      });
-      canvas.addEventListener('mousedown', function (e) {
-        if (!self.pointerLocked) { self.dragging = true; self.lastX = e.clientX; self.lastY = e.clientY; }
-      });
-      window.addEventListener('mouseup', function () { self.dragging = false; });
-      document.addEventListener('pointerlockchange', function () {
-        self.pointerLocked = (document.pointerLockElement === canvas);
-      });
+      // ---- souris : jamais sur un appareil tactile (les évènements souris de
+      // compatibilité d'Android faussaient la caméra) ----
+      if (!this.touch) {
+        canvas.addEventListener('mousedown', function (e) {
+          if (e.button === 0) { self.fire = true; self.firePressed = true; }
+          if (!self.pointerLocked && canvas.requestPointerLock) {
+            try { canvas.requestPointerLock(); } catch (err) { }
+          }
+          if (!self.pointerLocked) { self.dragging = true; self.lastX = e.clientX; self.lastY = e.clientY; }
+        });
+        window.addEventListener('mouseup', function (e) { if (e.button === 0) self.fire = false; self.dragging = false; });
+        document.addEventListener('mousemove', function (e) {
+          if (self.pointerLocked) {
+            self.look.dx += e.movementX || 0;
+            self.look.dy += e.movementY || 0;
+            self.lookGesture = true;
+          } else if (self.dragging) {
+            self.look.dx += (e.clientX - self.lastX) * 1.4;
+            self.look.dy += (e.clientY - self.lastY) * 1.4;
+            self.lastX = e.clientX; self.lastY = e.clientY;
+            self.lookGesture = true;
+          }
+        });
+        document.addEventListener('pointerlockchange', function () {
+          self.pointerLocked = (document.pointerLockElement === canvas);
+        });
+      }
       canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
       this.initTouch(canvas);
@@ -73,6 +79,12 @@ window.C = window.C || {};
       var knob = document.getElementById('stickKnob');
       var MAXR = 46;
 
+      function inStickZone(x, y) {
+        if (!zone) return false;
+        var r = zone.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      }
+
       function stickStart(e) {
         var t = e.changedTouches ? e.changedTouches[0] : e;
         self.stick.active = true;
@@ -81,7 +93,6 @@ window.C = window.C || {};
         self.stick.cx = r.left + r.width / 2;
         self.stick.cy = r.top + r.height / 2;
         stickMove(e);
-        e.preventDefault();
       }
       function stickMove(e) {
         if (!self.stick.active) return;
@@ -94,75 +105,118 @@ window.C = window.C || {};
           var cl = Math.min(l, MAXR);
           self.stick.x = (dx / l) * (cl / MAXR);
           self.stick.y = (dy / l) * (cl / MAXR);
-          knob.style.transform = 'translate(' + (self.stick.x * MAXR) + 'px,' + (self.stick.y * MAXR) + 'px)';
+          if (knob) knob.style.transform = 'translate(' + (self.stick.x * MAXR) + 'px,' + (self.stick.y * MAXR) + 'px)';
         }
-        e.preventDefault();
       }
       function stickEnd(e) {
         var list = e.changedTouches || [e];
         for (var i = 0; i < list.length; i++) {
-          if (list[i].identifier === self.stick.id) {
-            self.stick.active = false; self.stick.x = 0; self.stick.y = 0;
-            knob.style.transform = 'translate(0,0)';
+          if (!list[i] || list[i].identifier === self.stick.id) {
+            self.stick.active = false; self.stick.id = null;
+            self.stick.x = 0; self.stick.y = 0;
+            if (knob) knob.style.transform = 'translate(0,0)';
+            return;
           }
         }
       }
       if (zone) {
-        zone.addEventListener('touchstart', stickStart, { passive: false });
-        zone.addEventListener('touchmove', stickMove, { passive: false });
-        zone.addEventListener('touchend', stickEnd);
-        zone.addEventListener('touchcancel', stickEnd);
-        // souris pour tester au desktop
+        zone.addEventListener('touchstart', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          stickStart(e);
+        }, { passive: false });
+        zone.addEventListener('touchmove', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          stickMove(e);
+        }, { passive: false });
+        zone.addEventListener('touchend', function (e) { e.stopPropagation(); stickEnd(e); }, { passive: false });
+        zone.addEventListener('touchcancel', function (e) { e.stopPropagation(); stickEnd(e); }, { passive: false });
+        // souris pour tester au bureau
         zone.addEventListener('mousedown', function (e) { if (!self.touch) stickStart(e); });
         window.addEventListener('mousemove', function (e) { if (!self.touch && self.stick.active) stickMove(e); });
         window.addEventListener('mouseup', function () { if (!self.touch) stickEnd({}); });
       }
 
-      // caméra tactile (moitié droite de l'écran)
-      var lookId = null, lx = 0, ly = 0;
+      // ---- caméra tactile : glissement volontaire, hors zone du joystick ----
+      var lookId = null, lx = 0, ly = 0, moved = 0;
       canvas.addEventListener('touchstart', function (e) {
         for (var i = 0; i < e.changedTouches.length; i++) {
           var t = e.changedTouches[i];
-          if (t.clientX > window.innerWidth * 0.42 && lookId === null) {
-            lookId = t.identifier; lx = t.clientX; ly = t.clientY;
+          if (lookId === null && !inStickZone(t.clientX, t.clientY)) {
+            lookId = t.identifier; lx = t.clientX; ly = t.clientY; moved = 0;
           }
         }
-      }, { passive: true });
+        if (e.cancelable) e.preventDefault();   // coupe les évènements souris de compatibilité
+      }, { passive: false });
       canvas.addEventListener('touchmove', function (e) {
+        var touched = false;
         for (var i = 0; i < e.changedTouches.length; i++) {
           var t = e.changedTouches[i];
-          if (t.identifier === lookId) {
-            self.look.dx += (t.clientX - lx) * 1.9;
-            self.look.dy += (t.clientY - ly) * 1.9;
-            lx = t.clientX; ly = t.clientY;
+          if (t.identifier !== lookId) continue;
+          var dx = t.clientX - lx, dy = t.clientY - ly;
+          lx = t.clientX; ly = t.clientY;
+          moved += Math.abs(dx) + Math.abs(dy);
+          if (moved > 10) {          // zone morte : un doigt posé ne tourne pas la caméra
+            self.look.dx += C.clamp(dx * 1.35, -60, 60);
+            self.look.dy += C.clamp(dy * 1.35, -60, 60);
+            self.lookGesture = true;
           }
+          touched = true;
         }
-      }, { passive: true });
+        if (e.cancelable) e.preventDefault();
+      }, { passive: false });
       function endLook(e) {
-        for (var i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === lookId) lookId = null;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookId) { lookId = null; self.lookGesture = false; }
+        }
+        if (e.cancelable) e.preventDefault();
       }
-      canvas.addEventListener('touchend', endLook);
-      canvas.addEventListener('touchcancel', endLook);
+      canvas.addEventListener('touchend', endLook, { passive: false });
+      canvas.addEventListener('touchcancel', endLook, { passive: false });
 
-      // boutons
+      // ---- boutons tactiles ----
       var btns = document.querySelectorAll('.tbtn');
       for (var b = 0; b < btns.length; b++) {
         (function (btn) {
           var act = btn.getAttribute('data-act');
-          btn.addEventListener('touchstart', function (e) {
-            e.preventDefault();
-            self.press(act);
-          }, { passive: false });
-          btn.addEventListener('mousedown', function (e) { e.preventDefault(); self.press(act); });
+          if (act === 'weapon') return;   // géré par C.Weapons.bindButton
+          function down(e) {
+            e.preventDefault(); e.stopPropagation();
+            btn.classList.add('pressed');
+            self.press(act, true);
+          }
+          function up(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            btn.classList.remove('pressed');
+            self.press(act, false);
+          }
+          btn.addEventListener('touchstart', down, { passive: false });
+          btn.addEventListener('touchend', up, { passive: false });
+          btn.addEventListener('touchcancel', up, { passive: false });
+          if (!self.touch) {
+            btn.addEventListener('mousedown', down);
+            btn.addEventListener('mouseup', up);
+            btn.addEventListener('mouseleave', function () { btn.classList.remove('pressed'); self.press(act, false); });
+          }
         })(btns[b]);
       }
     },
 
-    press: function (act) {
-      if (act === 'fire') { this.fire = true; this.firePressed = true; }
-      else if (act === 'jump') this.jump = true;
-      else if (act === 'enter') { this.action = true; if (this.onAction) this.onAction(); }
-      setTimeout(function () { if (act === 'fire') C.Input.fire = false; }, 180);
+    triggerAction: function () {
+      this.action = true;
+      if (this.onAction) this.onAction();
+    },
+
+    press: function (act, down) {
+      if (act === 'fire') {
+        this.fire = !!down;
+        if (down) this.firePressed = true;
+      } else if (act === 'jump') {
+        if (down) this.jump = true;
+      } else if (act === 'action') {
+        if (down) this.triggerAction();
+      } else if (act === 'weapon') {
+        if (down && this.onWheel) this.onWheel();
+      }
     },
 
     // appelé chaque frame
@@ -190,6 +244,13 @@ window.C = window.C || {};
       var f = this.firePressed;
       this.firePressed = false;
       return f;
+    },
+
+    // la caméra ne bouge que sur un geste volontaire
+    consumeLook: function () {
+      var d = { dx: this.look.dx, dy: this.look.dy };
+      this.look.dx = 0; this.look.dy = 0;
+      return d;
     }
   };
 

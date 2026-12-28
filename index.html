@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
-<meta name="description" content="CHAOS 3D - monde ouvert low-poly jouable dans le navigateur : missions, commerces, voitures, chaos.">
+<meta name="description" content="CHAOS 3D - monde ouvert low-poly jouable dans le navigateur : missions, commerces, voitures, piétons, chaos.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>CHAOS 3D</title>
@@ -18,7 +18,7 @@ window.addEventListener('unhandledrejection', function (e) {
   window.__errs.push('promise: ' + String(e.reason));
 });
 </script>
-<link rel="stylesheet" href="css/style3d.css?v=20261228-3">
+<link rel="stylesheet" href="css/style3d.css?v=20261228-4">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%23111'/><text x='32' y='46' font-size='40' font-family='Arial Black,sans-serif' fill='%23ff4d2e' text-anchor='middle'>C</text></svg>">
 </head>
 <body>
@@ -65,19 +65,19 @@ window.addEventListener('unhandledrejection', function (e) {
       <div class="help-col">
         <b>Clavier / souris</b>
         <span>ZQSD / WASD : marcher</span>
-        <span>Maj : courir</span>
-        <span>Espace : sauter</span>
-        <span>Clic ou E : tirer / frapper</span>
-        <span>E : monter / sortir d'un véhicule, entrer dans un commerce</span>
-        <span>Souris : caméra</span>
-        <span>Échap : pause</span>
+        <span>Maj : courir &middot; Espace : sauter</span>
+        <span>Clic maintenu : tirer (rafale au pistolet)</span>
+        <span>E : monter / sortir, acheter au comptoir</span>
+        <span>1 2 3 4 : armes &middot; Q : roue des armes</span>
+        <span>Souris : caméra &middot; Échap : pause</span>
       </div>
       <div class="help-col">
         <b>Mobile</b>
         <span>Joystick à gauche : marcher (à fond = courir)</span>
         <span>Glisse à droite : caméra</span>
-        <span>Boutons : TIR, E, SAUT</span>
-        <span>La mini-carte suit la mission</span>
+        <span>Boutons TIR, SAUT, ARME</span>
+        <span>Le bouton d'action s'allume quand tu peux faire quelque chose</span>
+        <span>Entre dans les commerces : les articles sont au comptoir</span>
       </div>
     </div>
     <p class="hint">Gagne de l'argent avec les missions, dépense-le au magasin et au restaurant. Puis fais n'importe quoi.</p>
@@ -92,6 +92,7 @@ window.addEventListener('unhandledrejection', function (e) {
     <div class="btnrow col">
       <button id="btnResume" class="btn primary">REPRENDRE</button>
       <button id="btnSave" class="btn">SAUVEGARDER</button>
+      <button id="btnQuality" class="btn">QUALITÉ : NORMALE</button>
       <button id="btnMenu" class="btn">MENU</button>
     </div>
     <p class="best" id="pauseStats"></p>
@@ -99,7 +100,7 @@ window.addEventListener('unhandledrejection', function (e) {
   </div>
 </div>
 
-<!-- Commerce / restaurant -->
+<!-- Comptoir (panneau compact, en jeu) -->
 <div id="shopScreen" class="screen hidden">
   <div class="shop-wrap">
     <h2 id="shopTitle">MAGASIN</h2>
@@ -112,32 +113,46 @@ window.addEventListener('unhandledrejection', function (e) {
   </div>
 </div>
 
+<!-- Roue des armes -->
+<div id="weaponWheel" class="hidden">
+  <div id="wheelItems"></div>
+  <div id="wheelLabel">ARME</div>
+</div>
+
 <!-- Commandes tactiles -->
 <div id="touchUI" class="hidden">
   <div id="stickZone">
     <div id="stickBase"><div id="stickKnob"></div></div>
   </div>
   <div id="touchBtns">
-    <button class="tbtn mid" data-act="enter">E</button>
     <button class="tbtn mid" data-act="jump">SAUT</button>
+    <button class="tbtn mid" data-act="weapon">ARME</button>
     <button class="tbtn big" data-act="fire">TIR</button>
   </div>
+  <button id="actionBtn" class="tbtn action off" data-act="action" aria-label="Action">
+    <span id="actionLabel">E</span><small id="actionSub"></small>
+  </button>
 </div>
 <button id="btnPause" class="chip hidden" aria-label="Pause">II</button>
 <button id="btnMute" class="chip mute" aria-label="Son">&#9835;</button>
 
-<script src="vendor/three.min.js?v=20261228-3"></script>
-<script src="js3d/util.js?v=20261228-3"></script>
-<script src="js3d/save.js?v=20261228-3"></script>
-<script src="js3d/city.js?v=20261228-3"></script>
-<script src="js3d/fx.js?v=20261228-3"></script>
-<script src="js3d/cars.js?v=20261228-3"></script>
-<script src="js3d/player.js?v=20261228-3"></script>
-<script src="js3d/input.js?v=20261228-3"></script>
-<script src="js3d/missions.js?v=20261228-3"></script>
-<script src="js3d/shops.js?v=20261228-3"></script>
-<script src="js3d/police.js?v=20261228-3"></script>
-<script src="js3d/ui.js?v=20261228-3"></script>
-<script src="js3d/game.js?v=20261228-3"></script>
+<script src="vendor/three.min.js?v=20261228-4"></script>
+<script src="js3d/util.js?v=20261228-4"></script>
+<script src="js3d/save.js?v=20261228-4"></script>
+<script src="js3d/weapons.js?v=20261228-4"></script>
+<script src="js3d/city.js?v=20261228-4"></script>
+<script src="js3d/fx.js?v=20261228-4"></script>
+<script src="js3d/cars.js?v=20261228-4"></script>
+<script src="js3d/player.js?v=20261228-4"></script>
+<script src="js3d/input.js?v=20261228-4"></script>
+<script src="js3d/missions.js?v=20261228-4"></script>
+<script src="js3d/shops.js?v=20261228-4"></script>
+<script src="js3d/interiors.js?v=20261228-4"></script>
+<script src="js3d/peds.js?v=20261228-4"></script>
+<script src="js3d/traffic.js?v=20261228-4"></script>
+<script src="js3d/police.js?v=20261228-4"></script>
+<script src="js3d/life.js?v=20261228-4"></script>
+<script src="js3d/ui.js?v=20261228-4"></script>
+<script src="js3d/game.js?v=20261228-4"></script>
 </body>
 </html>

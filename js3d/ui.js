@@ -1,4 +1,4 @@
-// CHAOS 3D - HUD, mini-carte, écrans
+// CHAOS 3D - HUD, mini-carte, écrans, roue des armes
 window.C = window.C || {};
 (function () {
   'use strict';
@@ -9,10 +9,19 @@ window.C = window.C || {};
     init: function () {
       var ids = ['hud', 'stars', 'money', 'missionPanel', 'missionKind', 'missionTitle', 'missionObj',
         'missionTimer', 'missionReward', 'healthFill', 'weaponName', 'ammoText', 'prompt', 'toast',
-        'speedo', 'titleScreen', 'pauseScreen', 'touchUI', 'btnPause', 'bestScore', 'lifeMissions', 'lifeStats'];
+        'speedo', 'titleScreen', 'pauseScreen', 'touchUI', 'btnPause', 'bestScore', 'lifeMissions', 'lifeStats',
+        'actionBtn', 'actionLabel', 'actionSub', 'weaponWheel', 'wheelItems', 'wheelLabel'];
       for (var i = 0; i < ids.length; i++) this.el[ids[i]] = document.getElementById(ids[i]);
       this.mm = document.getElementById('minimap');
       if (this.mm) this.mmCtx = this.mm.getContext('2d');
+      var self = this;
+      if (this.el.prompt) {
+        this.el.prompt.addEventListener('click', function () { if (C.Input) C.Input.triggerAction(); });
+        this.el.prompt.addEventListener('touchstart', function (e) {
+          e.preventDefault();
+          if (C.Input) C.Input.triggerAction();
+        }, { passive: false });
+      }
       return this;
     },
 
@@ -21,8 +30,11 @@ window.C = window.C || {};
       this.el.money.textContent = C.fmt(d.money);
       var hp = Math.max(0, Math.round(C.Player.hp));
       this.el.healthFill.style.width = (hp / C.Player.maxHp * 100) + '%';
-      this.el.weaponName.textContent = C.Player.weapon === 'pistol' ? 'PISTOLET' : 'POING';
-      this.el.ammoText.textContent = C.Player.weapon === 'pistol' ? (C.Player.ammo + ' balles') : '—';
+      this.el.healthFill.style.background = hp > 60 ? '#3ddc84' : (hp > 30 ? '#ffc93c' : '#ff4d2e');
+      var def = C.Weapons.def(C.Player.weapon);
+      this.el.weaponName.textContent = def.name;
+      if (def.melee) this.el.ammoText.textContent = '—';
+      else this.el.ammoText.textContent = C.Weapons.ammo(def.id) + ' ' + (def.id === 'pistol' ? 'balles' : (def.id === 'shotgun' ? 'cartouches' : 'roquettes'));
       var stars = C.Police.stars;
       this.el.stars.textContent = stars > 0 ? '★'.repeat(stars) : '';
     },
@@ -48,9 +60,29 @@ window.C = window.C || {};
 
     prompt: function (text) {
       var p = this.el.prompt;
+      if (!p) return;
       if (!text) { p.classList.add('hidden'); return; }
       p.innerHTML = text;
       p.classList.remove('hidden');
+    },
+
+    // bouton d'action contextuel (téléphone) : allumé quand une action est à portée
+    action: function (state) {
+      var b = this.el.actionBtn;
+      if (!b) return;
+      if (!state) {
+        b.classList.add('off');
+        b.classList.remove('on');
+        if (this.el.actionLabel) this.el.actionLabel.textContent = 'E';
+        if (this.el.actionSub) this.el.actionSub.textContent = '';
+        b.setAttribute('aria-disabled', 'true');
+        return;
+      }
+      b.classList.toggle('off', !state.on);
+      b.classList.toggle('on', !!state.on);
+      b.setAttribute('aria-disabled', state.on ? 'false' : 'true');
+      if (this.el.actionLabel) this.el.actionLabel.textContent = state.label || 'E';
+      if (this.el.actionSub) this.el.actionSub.textContent = state.sub || '';
     },
 
     speedo: function (v) {
@@ -80,13 +112,55 @@ window.C = window.C || {};
         ' · Cibles : ' + s.kills + ' · Chaos : ' + Math.round(s.chaos);
     },
 
+    // ---- roue des armes ----
+    buildWheel: function (own, cx, cy, R) {
+      var w = this.el.weaponWheel;
+      if (!w) return;
+      var box = this.el.wheelItems;
+      box.innerHTML = '';
+      box.style.left = cx + 'px';
+      box.style.top = cy + 'px';
+      box.style.width = box.style.height = (R * 2) + 'px';
+      box.style.marginLeft = box.style.marginTop = (-R) + 'px';
+      for (var i = 0; i < own.length; i++) {
+        var def = C.Weapons.def(own[i]);
+        var a = -Math.PI / 2 + (i * Math.PI * 2) / own.length;
+        var it = document.createElement('div');
+        it.className = 'wheel-item';
+        it.setAttribute('data-i', i);
+        it.style.left = (50 + Math.cos(a) * 44) + '%';
+        it.style.top = (50 + Math.sin(a) * 44) + '%';
+        var ammo = def.melee ? '' : ('<small>' + C.Weapons.ammo(def.id) + '</small>');
+        it.innerHTML = '<b>' + def.short + '</b>' + ammo;
+        box.appendChild(it);
+      }
+      if (this.el.wheelLabel) {
+        this.el.wheelLabel.style.left = cx + 'px';
+        this.el.wheelLabel.style.top = cy + 'px';
+        this.el.wheelLabel.textContent = 'ARME';
+      }
+      w.classList.remove('hidden');
+    },
+
+    highlightWheel: function (i, own) {
+      var box = this.el.wheelItems;
+      if (!box) return;
+      var kids = box.children;
+      for (var k = 0; k < kids.length; k++) kids[k].classList.toggle('sel', k === i);
+      if (own && own[i] && this.el.wheelLabel) this.el.wheelLabel.textContent = C.Weapons.def(own[i]).name;
+    },
+
+    closeWheel: function () {
+      if (this.el.weaponWheel) this.el.weaponWheel.classList.add('hidden');
+    },
+
     update: function (dt) {
       if (this.toastTimer > 0) {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.el.toast.classList.add('hidden');
       }
       this.lastMM += dt;
-      if (this.lastMM > 0.09) { this.lastMM = 0; this.drawMinimap(); }
+      if (this.lastMM > 0.1) { this.lastMM = 0; this.drawMinimap(); }
     },
 
     drawMinimap: function () {
@@ -129,6 +203,16 @@ window.C = window.C || {};
         c.beginPath();
         c.arc(sx(s.door.x), sz(s.door.z), 3.2, 0, Math.PI * 2);
         c.fill();
+      }
+
+      // piétons
+      if (C.Peds) {
+        c.fillStyle = 'rgba(235,235,235,.75)';
+        for (i = 0; i < C.Peds.list.length; i++) {
+          var pd = C.Peds.list[i];
+          if (pd.dead) continue;
+          c.fillRect(sx(pd.x) - 1, sz(pd.z) - 1, 2, 2);
+        }
       }
 
       // police

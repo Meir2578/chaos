@@ -42,9 +42,11 @@ window.C = window.C || {};
       src.start();
     },
     shot: function () { this.tone(320, 0.09, 'square', 0.045, 90); this.noise(0.07, 0.12, 2200); },
+    shotgun: function () { this.noise(0.16, 0.22, 1400); this.tone(180, 0.16, 'square', 0.05, 60); },
+    rocket: function () { this.noise(0.3, 0.14, 900); this.tone(140, 0.25, 'sawtooth', 0.05, 70); },
     punch: function () { this.noise(0.05, 0.09, 500); },
     boom: function () { this.noise(0.6, 0.4, 400); this.tone(70, 0.5, 'sawtooth', 0.09, 28); },
-    cash: function () { this.tone(760, 0.08, 'sine', 0.06); setTimeout(function () { C.Game.audio.tone(1080, 0.1, 'sine', 0.05); }, 80); },
+    cash: function () { this.tone(760, 0.08, 'sine', 0.06); setTimeout(function () { if (C.Game && C.Game.audio) C.Game.audio.tone(1080, 0.1, 'sine', 0.05); }, 80); },
     hit: function () { this.tone(180, 0.07, 'sawtooth', 0.05, 70); }
   };
 
@@ -53,6 +55,8 @@ window.C = window.C || {};
     car: null, paused: false, started: false, dead: false,
     score: 0, fps: 0, frames: 0, fpsT: 0, saveT: 0, missionT: 0,
     touch: false, audio: Audio2, deadT: 0, time: 0,
+    hemi: null, sun: null, fill: null,
+    rockets: [], quality: 'normal',
 
     init: function () {
       var canvas = document.getElementById('game');
@@ -63,19 +67,22 @@ window.C = window.C || {};
 
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x8fb8dd);
-      this.scene.fog = new THREE.Fog(0x9dc0e0, 160, 470);
+      this.scene.fog = new THREE.Fog(0x9dc0e0, 150, 470);
 
       this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.1, 900);
       this.camera.position.set(0, 8, -12);
 
       var hemi = new THREE.HemisphereLight(0xd6eaff, 0x4a5340, 1.0);
       this.scene.add(hemi);
+      this.hemi = hemi;
       var sun = new THREE.DirectionalLight(0xfff4d8, 1.15);
       sun.position.set(140, 210, 90);
       this.scene.add(sun);
+      this.sun = sun;
       var fill = new THREE.DirectionalLight(0xa8c8ff, 0.35);
       fill.position.set(-120, 90, -140);
       this.scene.add(fill);
+      this.fill = fill;
 
       C.Save.load();
       C.UI.init();
@@ -83,14 +90,25 @@ window.C = window.C || {};
       C.FX.init(this.scene);
       C.Cars.init(this.scene);
       C.Player.init(this.scene, { x: C.City.roadCenter(0), z: 6 });
-      C.Cars.populate(C.City, 28);
+      C.Cars.populate(C.City, 24);
       C.Missions.init(this.scene, C.City);
       C.Shops.init(C.City);
+      C.Interiors.init(this.scene, C.City);
+      C.Peds.init(this.scene, C.City);
+      C.Traffic.init(this.scene, C.City);
       C.Police.init(this.scene);
+      C.Life.init(this);
       C.Input.init(canvas, this.onAction.bind(this));
       C.Input.onEscape = this.togglePause.bind(this);
-      C.Input.onSwap = this.swapWeapon.bind(this);
+      C.Input.onSwap = function () { C.Weapons.next(); };
+      C.Input.onWheel = function () { C.Weapons.openCenter(); };
+      C.Input.onDigit = function (n) { C.Weapons.equipIndex(n); };
       this.touch = C.Input.touch;
+
+      var wbtn = document.querySelector('.tbtn[data-act="weapon"]');
+      if (wbtn) C.Weapons.bindButton(wbtn);
+
+      this.applyQuality(C.Save.data.quality || 'normal');
 
       window.addEventListener('resize', this.onResize.bind(this));
       this.bindUI();
@@ -98,6 +116,27 @@ window.C = window.C || {};
       this.clock = new THREE.Clock();
       this.renderer.setAnimationLoop(this.frame.bind(this));
       return this;
+    },
+
+    applyQuality: function (q) {
+      this.quality = q === 'low' ? 'low' : 'normal';
+      C.Save.data.quality = this.quality;
+      var low = this.quality === 'low';
+      if (this.renderer) this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+      if (C.Peds) C.Peds.setMax(low ? 12 : 26);
+      if (C.Traffic) C.Traffic.setMax(low ? 7 : 12);
+      if (this.scene && this.scene.fog) {
+        this.scene.fog.near = low ? 90 : 150;
+        this.scene.fog.far = low ? 300 : 470;
+      }
+      var btn = document.getElementById('btnQuality');
+      if (btn) btn.textContent = 'QUALITÉ : ' + (low ? 'BASSE' : 'NORMALE');
+      try { C.Save.save({ quality: this.quality }); } catch (e) { }
+    },
+
+    toggleQuality: function () {
+      this.applyQuality(this.quality === 'low' ? 'normal' : 'low');
+      C.UI.toast('Qualité ' + (this.quality === 'low' ? 'basse' : 'normale'), 1400);
     },
 
     bindUI: function () {
@@ -108,6 +147,8 @@ window.C = window.C || {};
       cont.addEventListener('click', function () { self.start(true); });
       document.getElementById('btnResume').addEventListener('click', function () { self.setPaused(false, 'user'); });
       document.getElementById('btnSave').addEventListener('click', function () { self.saveNow(true); });
+      var bq = document.getElementById('btnQuality');
+      if (bq) bq.addEventListener('click', function () { self.toggleQuality(); });
       document.getElementById('btnMenu').addEventListener('click', function () {
         self.setPaused(false, 'user');
         self.started = false;
@@ -133,13 +174,15 @@ window.C = window.C || {};
       if (cont && d) {
         C.Player.hp = d.health || 100;
         C.Player.ammo = d.ammo === undefined ? 24 : d.ammo;
+        C.Player.shells = d.shells || 0;
+        C.Player.rockets = d.rockets || 0;
         this.score = d.best || 0;
         if (d.pos) { C.Player.x = d.pos.x; C.Player.z = d.pos.z; C.Player.heading = d.pos.h || 0; }
         C.Missions.chainDone = d.missionsDone || 0;
         C.Missions.index = d.missionIndex || 0;
       } else {
         C.Save.data.money = C.Save.data.money || 0;
-        C.Player.hp = 100; C.Player.ammo = 24;
+        C.Player.hp = 100; C.Player.ammo = 24; C.Player.shells = 0; C.Player.rockets = 0;
         C.Missions.chainDone = 0; C.Missions.index = 0;
       }
       C.Player.setWeapon(C.Player.ammo > 0 ? 'pistol' : 'fist');
@@ -159,6 +202,7 @@ window.C = window.C || {};
 
     togglePause: function () {
       if (!this.started) return;
+      if (C.Weapons.wheelOpen) { C.Weapons.release(false); return; }
       if (C.Shops.isOpen()) { C.Shops.close(); return; }
       this.setPaused(!this.paused, 'user');
     },
@@ -202,6 +246,9 @@ window.C = window.C || {};
         C.UI.speedo(null);
       }
 
+      C.Traffic.update(dt);
+      C.Peds.update(dt);
+
       C.Cam.update(dt, this.camera, {
         x: this.car ? this.car.x : C.Player.x,
         y: this.car ? 1.2 : C.Player.y,
@@ -214,47 +261,26 @@ window.C = window.C || {};
       C.Missions.update(dt);
       C.Police.update(dt);
       C.FX.update(dt);
+      C.Life.update(dt);
+      C.Interiors.update(dt);
+      this.updateRockets(dt);
 
-      if (C.Input.consumeFire()) this.attack();
+      if (!this.dead && !this.car) this.handleFire();
 
       this.updateInteractions();
       this.afterUpdate(dt);
     },
 
-    updateInteractions: function () {
-      if (this.car) { C.UI.prompt('<b>E</b> · SORTIR DU VÉHICULE'); return; }
-      if (this.dead) { C.UI.prompt(null); return; }
-      var shop = C.Shops.nearest(C.Player.x, C.Player.z);
-      if (shop) {
-        C.UI.prompt('<b>E</b> · ENTRER · ' + shop.name);
-        this.nearShop = shop;
-        return;
-      }
-      this.nearShop = null;
-      var car = C.Cars.nearest(C.Player.x, C.Player.z, 4.2);
-      if (car) {
-        this.nearCar = car;
-        C.UI.prompt('<b>E</b> · CONDUIRE LA VOITURE');
-      } else {
-        this.nearCar = null;
-        C.UI.prompt(null);
-      }
-    },
-
-    afterUpdate: function (dt) {
-      this.missionT += dt;
-      if (this.missionT > 0.2) {
-        this.missionT = 0;
-        C.UI.refreshMission();
-        C.UI.refresh();
-      }
-      C.UI.update(dt);
-      C.Save.data.stats.distance += (this.car ? Math.abs(this.car.speed) : C.Player.speed) * dt;
-      this.saveT += dt;
-      if (this.saveT > 8) { this.saveT = 0; this.saveNow(false); }
-      if (this.dead) {
-        this.deadT -= dt;
-        if (this.deadT <= 0) this.respawn();
+    // ---- tir : maintien pour les armes automatiques ----
+    handleFire: function () {
+      var input = C.Input;
+      if (!input.fire) return;
+      var def = C.Weapons.def(C.Player.weapon);
+      if (def.auto) {
+        this.attack();
+        input.firePressed = false;
+      } else if (input.consumeFire()) {
+        this.attack();
       }
     },
 
@@ -262,15 +288,17 @@ window.C = window.C || {};
     onAction: function () {
       if (!this.started || this.paused || C.Shops.isOpen() || this.dead) return;
       if (this.car) { this.exitCar(); return; }
-      if (this.nearShop) { C.Shops.openShop(this.nearShop); return; }
+      if (this.nearItem) { C.Interiors.buy(this.nearItem); return; }
+      if (this.nearCounter) { C.Shops.openShop(this.nearCounter.shop); return; }
       if (this.nearCar) { this.enterCar(this.nearCar); return; }
-      // sinon : petit coup de poing au cas où
+      if (this.nearShopDoor) { C.UI.toast('Entre dans la boutique, les articles sont au comptoir', 1800); return; }
     },
 
     enterCar: function (car) {
       if (!car || car.wrecked) return;
       this.car = car;
       car.driver = true;
+      if (C.Traffic) C.Traffic.release(car);
       C.Player.mesh.visible = false;
       C.UI.prompt('<b>E</b> · SORTIR DU VÉHICULE');
       C.Save.data.stats.cars = C.Save.data.stats.cars || 0;
@@ -292,54 +320,165 @@ window.C = window.C || {};
       C.UI.speedo(null);
     },
 
-    swapWeapon: function () {
-      if (C.Player.weapon === 'pistol') { C.Player.setWeapon('fist'); C.UI.toast('Poings', 900); }
-      else if (C.Player.ammo > 0) { C.Player.setWeapon('pistol'); C.UI.toast('Pistolet', 900); }
-      else C.UI.toast('Plus de munitions', 1200);
-    },
-
+    // ---------- armes ----------
     attack: function () {
       if (this.dead || this.paused || this.car) return;
-      if (C.Player.weapon === 'pistol' && C.Player.ammo > 0 && C.Player.fireCd <= 0) {
-        C.Player.fireCd = 0.16;
-        C.Player.ammo--;
-        this.audio.shot();
-        C.Cam.shake(0.06);
-        var from = C.Player.muzzle();
-        var dir = this.aim(from);
-        var ray = new THREE.Raycaster(from, dir, 0.4, 110);
-        var hits = ray.intersectObjects(this.targets(), true);
-        var end = from.clone().addScaledVector(dir, 90);
-        if (hits.length) {
-          var h = hits[0];
-          end = h.point.clone();
-          var ref = this.hitRef(h.object);
-          if (ref && ref.hittable) C.Missions.hit(ref.hittable, 22);
-          else if (ref && ref.car) {
-            C.Cars.damage(ref.car, 20);
-            this.addChaos(2);
-          }
-        }
-        C.FX.tracer(from, end, 0xfff2a8);
-        if (C.Player.ammo === 0) { C.Player.setWeapon('fist'); C.UI.toast('Plus de munitions · achète-en au magasin', 2000); }
-      } else if (C.Player.fireCd <= 0) {
-        C.Player.fireCd = 0.42;
+      if (C.Player.fireCd > 0) return;
+      var w = C.Player.weapon;
+      var def = C.Weapons.def(w);
+
+      if (w === 'fist') {
+        C.Player.fireCd = def.cd;
         C.Player.punchT = 0.28;
         this.audio.punch();
         var f2 = C.Player.muzzle();
         var d2 = this.aim(f2);
         var ray2 = new THREE.Raycaster(f2, d2, 0.2, 2.9);
         var hits2 = ray2.intersectObjects(this.targets(), true);
-        if (hits2.length) {
+        var ped2 = C.Peds.raycast(f2, d2, 2.9);
+        if (ped2 && (!hits2.length || ped2.dist < hits2[0].distance)) { C.Peds.damage(ped2.ped, def.dmg); this.audio.hit(); }
+        else if (hits2.length) {
           var r2 = this.hitRef(hits2[0].object);
-          if (r2 && r2.hittable) { C.Missions.hit(r2.hittable, 16); this.audio.hit(); }
+          if (r2 && r2.hittable) { C.Missions.hit(r2.hittable, def.dmg); this.audio.hit(); }
           else if (r2 && r2.car) { C.Cars.damage(r2.car, 6); this.addChaos(1); }
         }
+        C.UI.refresh();
+        return;
       }
+
+      if (C.Weapons.ammo(w) <= 0) {
+        C.Player.setWeapon('fist');
+        C.UI.toast('Plus de munitions · garage ou supérette', 1900);
+        C.UI.refresh();
+        return;
+      }
+
+      C.Player.fireCd = def.cd;
+      if (w === 'pistol') {
+        C.Weapons.addAmmo('pistol', -1);
+        this.audio.shot();
+        C.Cam.shake(0.05);
+        this.fireBullet(def.dmg, def.spread);
+        C.Peds.panicAt(C.Player.x, C.Player.z, 26);
+      } else if (w === 'shotgun') {
+        C.Weapons.addAmmo('shells', -1);
+        this.audio.shotgun();
+        C.Cam.shake(0.14);
+        for (var i = 0; i < (def.pellets || 6); i++) this.fireBullet(def.dmg, def.spread);
+        C.Peds.panicAt(C.Player.x, C.Player.z, 40);
+      } else if (w === 'rocket') {
+        C.Weapons.addAmmo('rockets', -1);
+        this.audio.rocket();
+        C.Cam.shake(0.2);
+        this.launchRocket();
+        C.Peds.panicAt(C.Player.x, C.Player.z, 45);
+      }
+      if (C.Weapons.ammo(w) <= 0) C.UI.toast('Chargeur vide', 1200);
       C.UI.refresh();
     },
 
-    // cibles visables (mission + voitures) avec leur point de visée
+    fireBullet: function (dmg, spread) {
+      var from = C.Player.muzzle();
+      var dir = this.aim(from);
+      if (spread) {
+        dir.x += C.rand(-spread, spread);
+        dir.y += C.rand(-spread, spread) * 0.6;
+        dir.z += C.rand(-spread, spread);
+        dir.normalize();
+      }
+      var ray = new THREE.Raycaster(from, dir, 0.4, 120);
+      var hits = ray.intersectObjects(this.targets(), true);
+      var worldDist = hits.length ? hits[0].distance : 120;
+      var pedHit = C.Peds.raycast(from, dir, Math.min(120, worldDist));
+      var end = from.clone().addScaledVector(dir, Math.min(worldDist, pedHit ? pedHit.dist : 120));
+
+      if (pedHit && (!hits.length || pedHit.dist < hits[0].distance)) {
+        C.Peds.damage(pedHit.ped, dmg);
+        C.FX.burst(end.clone(), 0x9b1b1b, 4, 0.3, 3, 0.6, 0.5);
+        this.addChaos(1);
+      } else if (hits.length) {
+        var ref = this.hitRef(hits[0].object);
+        if (ref && ref.hittable) C.Missions.hit(ref.hittable, dmg);
+        else if (ref && ref.car) { C.Cars.damage(ref.car, dmg); this.addChaos(1); }
+        C.FX.burst(hits[0].point.clone(), 0xffd27a, 4, 0.25, 3, 0.5, 0.35);
+      }
+      C.FX.tracer(from, end, 0xfff2a8);
+    },
+
+    launchRocket: function () {
+      var from = C.Player.muzzle();
+      var dir = this.aim(from);
+      var mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), C.mat(0x8a8f99));
+      mesh.position.copy(from);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      this.scene.add(mesh);
+      this.rockets.push({ mesh: mesh, pos: from.clone(), dir: dir.clone(), speed: 52, life: 4 });
+    },
+
+    updateRockets: function (dt) {
+      for (var i = this.rockets.length - 1; i >= 0; i--) {
+        var r = this.rockets[i];
+        r.life -= dt;
+        var step = r.speed * dt;
+        r.pos.addScaledVector(r.dir, step);
+        r.mesh.position.copy(r.pos);
+        C.FX.burst(r.pos, 0xffb060, 2, 0.12, 1.2, 0.5, 0.25);
+
+        var hit = null;
+        if (C.City.blocked(r.pos.x, r.pos.z, 0.3) || r.pos.y < 0.15) hit = true;
+        if (!hit) {
+          for (var j = 0; j < C.Cars.list.length; j++) {
+            var c = C.Cars.list[j];
+            if (c.wrecked) continue;
+            if (C.dist2(r.pos.x, r.pos.z, c.x, c.z) < 3.2 * 3.2) { hit = true; break; }
+          }
+        }
+        if (!hit) {
+          var ph = C.Peds.raycast(r.pos, r.dir, 2.2);
+          if (ph) hit = true;
+        }
+        if (hit || r.life <= 0) {
+          this.explodeAt(r.pos.clone(), 9, 90);
+          this.scene.remove(r.mesh);
+          C.dispose(r.mesh);
+          this.rockets.splice(i, 1);
+        }
+      }
+    },
+
+    explodeAt: function (pos, radius, power) {
+      C.FX.explosion(pos, 1.6);
+      C.FX.fire(new THREE.Vector3(pos.x, 0.4, pos.z), 6);
+      this.audio.boom();
+      var d = C.dist(pos.x, pos.z, C.Player.x, C.Player.z);
+      C.Cam.shake(Math.max(0.15, 1.2 - d / 30));
+      C.Peds.panicAt(pos.x, pos.z, radius * 4);
+
+      for (var i = 0; i < C.Cars.list.length; i++) {
+        var c = C.Cars.list[i];
+        if (c.wrecked) continue;
+        var cd = C.dist(pos.x, pos.z, c.x, c.z);
+        if (cd < radius) C.Cars.damage(c, power * (1 - cd / radius) + 20);
+      }
+      for (var k = 0; k < C.Peds.list.length; k++) {
+        var p = C.Peds.list[k];
+        if (p.dead) continue;
+        var pd = C.dist(pos.x, pos.z, p.x, p.z);
+        if (pd < radius * 0.65) C.Peds.kill(p);
+      }
+      // objets de mission
+      var hs = C.Missions.hittables.slice();
+      for (var h = 0; h < hs.length; h++) {
+        var o = hs[h];
+        if (C.dist(pos.x, pos.z, o.mesh.position.x, o.mesh.position.z) < radius) C.Missions.hit(o, power);
+      }
+      if (!this.car && d < radius * 0.8) {
+        C.Player.hurt(Math.round(power * 0.35 * (1 - d / (radius * 0.8))));
+      }
+      this.addChaos(4);
+    },
+
+    // cibles visables (mission + voitures + piétons) avec leur point de visée
     aimTargets: function () {
       var out = [];
       for (var i = 0; i < C.Missions.hittables.length; i++) {
@@ -401,6 +540,63 @@ window.C = window.C || {};
       return null;
     },
 
+    updateInteractions: function () {
+      this.nearItem = null; this.nearCounter = null; this.nearCar = null; this.nearShopDoor = null;
+      if (this.dead) { C.UI.prompt(null); C.UI.action(null); return; }
+      if (this.car) {
+        C.UI.prompt('<b>E</b> · SORTIR DU VÉHICULE');
+        C.UI.action({ label: 'SORTIR', on: true });
+        return;
+      }
+      var it = C.Interiors.nearest(C.Player.x, C.Player.z);
+      if (it) {
+        this.nearItem = it;
+        C.UI.prompt('<b>E</b> · ACHETER · ' + it.def.name + ' · ' + it.price + ' $');
+        C.UI.action({ label: 'ACHETER', on: true, sub: it.price + ' $' });
+        return;
+      }
+      var ctr = C.Interiors.nearestCounter(C.Player.x, C.Player.z);
+      if (ctr) {
+        this.nearCounter = ctr;
+        C.UI.prompt('<b>E</b> · COMPTOIR · ' + C.Shops.catalog(ctr.shop.kind).title);
+        C.UI.action({ label: 'COMPTOIR', on: true });
+        return;
+      }
+      var car = C.Cars.nearest(C.Player.x, C.Player.z, 4.2);
+      if (car) {
+        this.nearCar = car;
+        C.UI.prompt('<b>E</b> · CONDUIRE LA VOITURE');
+        C.UI.action({ label: 'CONDUIRE', on: true });
+        return;
+      }
+      var shop = C.Shops.nearest(C.Player.x, C.Player.z);
+      if (shop) {
+        this.nearShopDoor = shop;
+        C.UI.prompt('Entre dans ' + shop.name + ' · achats au comptoir');
+        C.UI.action({ label: 'ENTRER', on: true });
+        return;
+      }
+      C.UI.prompt(null);
+      C.UI.action({ label: 'E', on: false });
+    },
+
+    afterUpdate: function (dt) {
+      this.missionT += dt;
+      if (this.missionT > 0.2) {
+        this.missionT = 0;
+        C.UI.refreshMission();
+        C.UI.refresh();
+      }
+      C.UI.update(dt);
+      C.Save.data.stats.distance += (this.car ? Math.abs(this.car.speed) : C.Player.speed) * dt;
+      this.saveT += dt;
+      if (this.saveT > 8) { this.saveT = 0; this.saveNow(false); }
+      if (this.dead) {
+        this.deadT -= dt;
+        if (this.deadT <= 0) this.respawn();
+      }
+    },
+
     // ---------- événements ----------
     addMoney: function (n) {
       C.Save.data.money = Math.max(0, (C.Save.data.money || 0) + n);
@@ -430,6 +626,7 @@ window.C = window.C || {};
       C.Save.data.stats.cars = (C.Save.data.stats.cars || 0) + 1;
       C.Save.data.stats.destroyed = (C.Save.data.stats.destroyed || 0) + 1;
       this.addChaos(10);
+      C.Peds.panicAt(car.x, car.z, 45);
       if (car === this.car) {
         this.car = null;
         C.Player.mesh.visible = true;
@@ -472,6 +669,9 @@ window.C = window.C || {};
         money: C.Save.data.money,
         health: Math.round(C.Player.hp),
         ammo: C.Player.ammo,
+        shells: C.Player.shells,
+        rockets: C.Player.rockets,
+        weapons: C.Save.data.weapons,
         missionsDone: C.Missions.chainDone,
         missionIndex: C.Missions.index,
         best: this.score,
@@ -497,8 +697,8 @@ window.C = window.C || {};
     state: function () {
       return {
         started: Game.started, paused: Game.paused, dead: Game.dead,
-        fps: Game.fps,
-        player: { x: +C.Player.x.toFixed(1), z: +C.Player.z.toFixed(1), hp: Math.round(C.Player.hp), ammo: C.Player.ammo, weapon: C.Player.weapon },
+        fps: Game.fps, quality: Game.quality,
+        player: { x: +C.Player.x.toFixed(1), z: +C.Player.z.toFixed(1), hp: Math.round(C.Player.hp), ammo: C.Player.ammo, shells: C.Player.shells, rockets: C.Player.rockets, weapon: C.Player.weapon, yaw: +C.Cam.camYaw.toFixed(2) },
         car: Game.car ? { x: +Game.car.x.toFixed(1), z: +Game.car.z.toFixed(1), speed: +Game.car.speed.toFixed(1), hp: Math.round(Game.car.hp) } : null,
         money: C.Save.data.money,
         stars: C.Police.stars,
@@ -506,20 +706,29 @@ window.C = window.C || {};
         missionIndex: C.Missions.index,
         missionsDone: C.Missions.chainDone,
         cars: C.Cars.list.length,
-        shops: C.City.shops.map(function (s) { return { kind: s.kind, name: s.name, door: s.door }; }),
+        traffic: C.Traffic.list.length,
+        peds: C.Peds.list.length,
+        pedStates: C.Peds.list.slice(0, 6).map(function (p) { return p.state + (p.dead ? ':dead' : ''); }),
+        shops: C.City.shops.map(function (s) { return { kind: s.kind, name: s.name, door: s.door, inside: s.inside, room: s.room }; }),
         hittables: C.Missions.hittables.length,
         drawCalls: Game.renderer ? Game.renderer.info.render.calls : 0,
-        triangles: Game.renderer ? Game.renderer.info.render.triangles : 0
+        triangles: Game.renderer ? Game.renderer.info.render.triangles : 0,
+        phase: +C.Life.phase.toFixed(2)
       };
     },
     teleport: function (x, z) { C.Player.x = x; C.Player.z = z; },
     startMission: function (kind) { C.Missions.start(kind); },
     giveMoney: function (n) { Game.addMoney(n); },
+    giveWeapon: function (id) { C.Weapons.give(id); C.Weapons.addAmmo(id === 'shotgun' ? 'shells' : 'rockets', 9); C.Weapons.equip(id); },
+    night: function (p) { C.Life.setPhase(p); },
+    quality: function (q) { Game.applyQuality(q); },
     // pilote pour les tests automatiques
     key: function (code, down) { C.Input.keys[code] = !!down; },
-    fire: function () { Game.attack(); },
-    action: function () { Game.onAction(); },
-    look: function (dx, dy) { C.Input.look.dx += dx; C.Input.look.dy += dy; }
+    stick: function (x, y) { C.Input.stick.active = true; C.Input.stick.x = x; C.Input.stick.y = y; },
+    stickEnd: function () { C.Input.stick.active = false; C.Input.stick.x = 0; C.Input.stick.y = 0; },
+    look: function (dx, dy) { C.Input.look.dx += dx; C.Input.look.dy += dy; C.Input.lookGesture = true; },
+    fire: function (on) { C.Input.fire = !!on; C.Input.firePressed = !!on; },
+    action: function () { Game.onAction(); }
   };
 
   window.addEventListener('DOMContentLoaded', function () {

@@ -46,6 +46,17 @@ window.C = window.C || {};
         this.parts[p.key] = im;
         this.meshes.push(im);
       }
+      // tache d'ombre au sol sous chaque pieton
+      var shGeo = new THREE.PlaneGeometry(0.95, 0.95);
+      shGeo.rotateX(-Math.PI / 2);
+      var shMat = new THREE.MeshBasicMaterial({ map: C.Render.shadowTex, transparent: true, depthWrite: false, opacity: 0.7 });
+      var shIm = new THREE.InstancedMesh(shGeo, shMat, MAX);
+      shIm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      shIm.frustumCulled = false;
+      shIm.renderOrder = 3;
+      scene.add(shIm);
+      this.shadow = shIm;
+
       for (var n = 0; n < MAX; n++) this.list.push(this.makePed(n));
       this.placeAll(true);
       return this;
@@ -265,6 +276,7 @@ window.C = window.C || {};
 
     hide: function (p) {
       for (var k in this.parts) this.parts[k].setMatrixAt(p.id, _zero);
+      if (this.shadow) this.shadow.setMatrixAt(p.id, _zero);
       for (var k2 in this.parts) this.parts[k2].instanceMatrix.needsUpdate = true;
     },
 
@@ -301,6 +313,15 @@ window.C = window.C || {};
         _sc.set(part.w, part.h, part.d);
         _m.compose(_pos, _q, _sc);
         im.setMatrixAt(p.id, _m);
+      }
+      if (this.shadow) {
+        _pos.set(p.x, 0.025, p.z);
+        _e.set(0, 0, 0, 'YXZ');
+        _q.setFromEuler(_e);
+        _sc.set(1, 1, 1);
+        _m.compose(_pos, _q, _sc);
+        this.shadow.setMatrixAt(p.id, _m);
+        this.shadow.instanceMatrix.needsUpdate = true;
       }
     }
   };

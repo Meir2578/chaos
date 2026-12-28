@@ -190,7 +190,7 @@ window.C = window.C || {};
         uniforms: {
           tScene: { value: null }, tBloom: { value: null },
           bloomStrength: { value: 0.6 }, exposure: { value: 1.16 },
-          contrast: { value: 1.03 }, saturation: { value: 1.12 },
+          contrast: { value: 1.09 }, saturation: { value: 1.14 },
           vignette: { value: 0.26 }, grain: { value: 0.022 }, time: { value: 0 },
           tint: { value: new THREE.Color(1.02, 1.0, 1.05) }, night: { value: 0 }
         },

@@ -80,9 +80,19 @@ window.C = window.C || {};
       var hemi = new THREE.HemisphereLight(0xd6eaff, 0x4a5340, 1.0);
       this.scene.add(hemi);
       this.hemi = hemi;
-      var sun = new THREE.DirectionalLight(0xfff4d8, 1.15);
+      var sun = new THREE.DirectionalLight(0xfff4d8, 1.35);
       sun.position.set(140, 210, 90);
+      this.sunDir = new THREE.Vector3(0.52, 0.72, 0.40).normalize();
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 300;
+      sun.shadow.camera.left = -60; sun.shadow.camera.right = 60;
+      sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
+      sun.shadow.bias = -0.0009;
+      sun.shadow.normalBias = 0.06;
       this.scene.add(sun);
+      this.scene.add(sun.target);
       this.sun = sun;
       var fill = new THREE.DirectionalLight(0xa8c8ff, 0.35);
       fill.position.set(-120, 90, -140);
@@ -109,6 +119,7 @@ window.C = window.C || {};
       C.Traffic.init(this.scene, C.City);
       C.Police.init(this.scene);
       C.Render.attachWetLayer(C.City.roadMesh);
+      this.markShadows();
       C.Render.buildVolumetrics(C.City.lamps);
       C.Render.refreshEnvironment();
       C.Life.init(this);
@@ -135,12 +146,58 @@ window.C = window.C || {};
       return this;
     },
 
+    // active/coupe les ombres portees du soleil selon le palier
+    setShadows: function () {
+      var r = this.renderer;
+      if (!r || !this.sun) return;
+      var q = this.quality;
+      var on = q !== 'low';
+      r.shadowMap.enabled = on;
+      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.sun.castShadow = on;
+      var size = q === 'high' ? 2048 : 1024;
+      if (this.sun.shadow.mapSize.x !== size) {
+        this.sun.shadow.mapSize.set(size, size);
+        if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+      }
+      var ext = q === 'high' ? 72 : 52;
+      var c = this.sun.shadow.camera;
+      c.left = -ext; c.right = ext; c.top = ext; c.bottom = -ext;
+      c.near = 1; c.far = 300;
+      c.updateProjectionMatrix();
+      this.markShadows();
+    },
+
+    // marque les objets qui projettent et recoivent les ombres
+    markShadows: function () {
+      if (!this.scene) return;
+      var high = this.quality === 'high';
+      var off = this.quality === 'low';
+      this.scene.traverse(function (o) {
+        if (!o.isMesh && !o.isInstancedMesh) return;
+        var m = o.material;
+        if (!m || m.isMeshBasicMaterial || m.isShaderMaterial) return;
+        if (o === C.Render.wetLayer) return;
+        if (o.userData && o.userData.noShadow) return;
+        var wc = !off && (!o.isSkinnedMesh || high);
+        var wr = !off;
+        var dirty = (o.castShadow !== wc) || (o.receiveShadow !== wr);
+        o.castShadow = wc;
+        o.receiveShadow = wr;
+        if (dirty && o.material) {
+          if (o.material.length) { for (var i = 0; i < o.material.length; i++) o.material[i].needsUpdate = true; }
+          else o.material.needsUpdate = true;
+        }
+      });
+    },
+
     applyQuality: function (q, reload) {
       var tiers = ['low', 'normal', 'high'];
       this.quality = tiers.indexOf(q) >= 0 ? q : 'normal';
       C.Save.data.quality = this.quality;
       var low = this.quality === 'low';
       if (C.Render) C.Render.setTier(this.quality);
+      this.setShadows();
       if (C.Peds) {
         C.Peds.setAnimCap(low ? 0 : (this.quality === 'high' ? 20 : 10));
         C.Peds.setMax(low ? 12 : (this.quality === 'high' ? 30 : 26));
@@ -318,6 +375,15 @@ window.C = window.C || {};
       if (aimSniper !== this.aimingSniper) {
         this.aimingSniper = aimSniper;
         document.body.classList.toggle('sniper-aim', aimSniper);
+      }
+
+      if (this.sun && this.sun.castShadow) {
+        var sx = this.car ? this.car.x : C.Player.x;
+        var sz = this.car ? this.car.z : C.Player.z;
+        var d = this.sunDir;
+        this.sun.position.set(sx + d.x * 110, d.y * 110, sz + d.z * 110);
+        this.sun.target.position.set(sx, 0, sz);
+        this.sun.target.updateMatrixWorld();
       }
 
       C.Missions.update(dt);
@@ -661,6 +727,8 @@ window.C = window.C || {};
         C.UI.refreshMission();
         C.UI.refresh();
       }
+      this.shadowT = (this.shadowT || 0) + dt;
+      if (this.shadowT > 3) { this.shadowT = 0; this.markShadows(); }
       C.UI.update(dt);
       C.Save.data.stats.distance += (this.car ? Math.abs(this.car.speed) : C.Player.speed) * dt;
       this.saveT += dt;
